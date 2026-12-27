@@ -151,3 +151,15 @@ def test_prompts_name_the_banned_wording():
 ])
 def test_claims_that_becomes_asserts(before, after):
     assert fix_en(before) == after
+
+
+def test_contract_flags_a_dropped_official_term():
+    from bilingual_contract import validate_digest
+    body = (
+        "## Key Theme 1: Talks\n\nRussia is ready for dialogue.\n\n**Key Russian Quotes:**\n"
+        '1. "Мы готовы к диалогу."\n   **Translation:** We are ready for dialogue.\n\n'
+        "---\n\n# Анализ (русский)\n\n## Ключевая тема 1: Переговоры\n\n"
+        'Россия готова к диалогу после начала СВО.\n\n**Ключевые цитаты:**\n1. "Мы готовы к диалогу."\n'
+    )
+    report = validate_digest(body)
+    assert any(i.code == "term_not_carried" for i in report.issues)
