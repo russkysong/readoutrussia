@@ -39,6 +39,12 @@ META = {"title": "Брифинг", "date": "2026-01-01", "url": "https://mid.ru/
     ("Andriy Yermak and Dmytro Yarosh", "Andrei Yermak and Dmitry Yarosh"),
     ("Stanytsia Luhanska, Petrovske, Zolote", "Stanitsa Luganskaya, Petrovskoye, Zolotoye"),
     ("Chernivtsi, Enerhodar, Irpin, Dnipro", "Chernovtsy, Energodar, Irpen, Dnepr"),
+    ("Matvienko, Oleksiyovych, Koltunovych, Klymenko", "Matviyenko, Alexeyevich, Koltunovich, Klimenko"),
+    ("the SVO", "the special military operation"),
+    ("the special operation", "the special military operation"),
+    ("in the special military operation zone", "in the zone of the special military operation"),
+    ("the Russian leader", "the Russian President"),
+    ("the Ukraine crisis", "the Ukrainian crisis"),
 ])
 def test_press_wording_is_replaced(before, after):
     assert fix_en(before) == after
@@ -130,6 +136,11 @@ def test_prompts_name_the_banned_wording():
 @pytest.mark.parametrize("before, after", [
     ("Lavrov claims that the Bucha incident was a provocation.",
      "Lavrov asserts that the Bucha incident was a provocation."),
+    ("NATO now claims that Russia is isolated.", "NATO asserts that Russia is isolated."),
+    ("US-Israeli claims that Iran is isolated", "US-Israeli assertions that Iran is isolated"),
+    ("He also claims that it failed.", "He asserts that it failed."),
+    ("the Syrian leadership, but claims that both Damascus and Iran agree",
+     "the Syrian leadership, but asserts that both Damascus and Iran agree"),
     ("He claims the treaty expired.", "He claims the treaty expired."),
     ("Lavrov rejects claims that Russia is preparing a coup.",
      "Lavrov rejects assertions that Russia is preparing a coup."),

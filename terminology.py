@@ -9,9 +9,9 @@ speaker's terms back. It runs when a digest is written and again when one is
 displayed, so older digests read the same way. Russian text is never touched:
 quotations stay verbatim.
 
-Terms that are sometimes right and sometimes press usage ("the Kremlin",
-"claims that", "allegedly") are not rewritten; they are returned by
-review_terms() so a reviewer sees them.
+Terms that are sometimes right and sometimes press usage ("the Kremlin" as a
+building, "allegedly", "reportedly", "invasion", "annexation") are not
+rewritten; they are returned by review_terms() so a reviewer sees them.
 """
 from __future__ import annotations
 
@@ -46,7 +46,14 @@ _RULES: list[tuple[str, str]] = [
     (r"\bthe SMO\b", f"the {SMO}"),
     (r"\bSMO's\b", f"{SMO}'s"),
     (r"\bSMO\b", SMO),
-    (r"\bwhat (?:he|she|it|they|Moscow|the Kremlin) calls\s+", ""),
+    (r"\bthe SVO\b", f"the {SMO}"),
+    (r"\bSVO's\b", f"{SMO}'s"),
+    (r"\bSVO\b", SMO),
+    (r"\bspecial operation\b", SMO),
+    (r"\bbut claims that\b", "but asserts that"),
+    (r"\bclaims that\b", "assertions that"),
+    (r"\bclaimed that\b", "asserted that"),
+    (r"\bwhat (?:he|she|it|they|Moscow|the Kremlin|Russia|Lavrov|Zakharova|Putin) calls\s+", ""),
     (r"\bthe Kremlin's\b", "Moscow's"),
     (r"\bthe Kremlin press service\b", "the presidential press service"),
     (r"\bKyiv\b", "Kiev"),
@@ -96,6 +103,15 @@ _RULES: list[tuple[str, str]] = [
     (r"\bNadiya\b", "Nadezhda"),
     (r"\bSadovyi\b", "Sadovoy"),
     (r"\bLobanovskyi\b", "Lobanovsky"),
+    (r"\bMatvienko\b", "Matviyenko"),
+    (r"\bOleksiyovych\b", "Alexeyevich"),
+    (r"\bKoltunovych\b", "Koltunovich"),
+    (r"\bKlymenko\b", "Klimenko"),
+    # --- collocations ------------------------------------------------------
+    (r"\bthe special military operation zone\b", "the zone of the special military operation"),
+    (r"\bthe Russian leader\b", "the Russian President"),
+    (r"\bthe Ukraine crisis\b", "the Ukrainian crisis"),
+    (r"\bUkraine crisis\b", "Ukrainian crisis"),
 ]
 
 _COMPILED = [(re.compile(p, re.I), r) for p, r in _RULES]
@@ -103,8 +119,14 @@ _COMPILED = [(re.compile(p, re.I), r) for p, r in _RULES]
 # "Lavrov claims that" is the hedge of a sceptic; the Russian says утверждает.
 # These need the subject kept, so they carry a group.
 _GROUP_RULES: list[tuple[re.Pattern, str]] = [
-    (re.compile(r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kyiv|Ukraine|Zelensky|the West|he|she|they|who|it)\s+claims that\b", re.I), r"\1 asserts that"),
-    (re.compile(r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kyiv|Ukraine|Zelensky|the West|he|she|they|who|it)\s+claimed that\b", re.I), r"\1 asserted that"),
+    (re.compile(
+        r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kiev|Kyiv|Ukraine|Zelensky|the West|the United States|United States|the US|the EU|Israel|Iran|China|India|Belarus|Syria|Azerbaijan|Armenia|Poland|Germany|France|Britain|Trump|Biden|Kallas|Rubio|Élysée|Elysee|he|she|they|who|it)"
+        r"(?:\s+(?:\w+ly|now|also|still|constantly|repeatedly|openly|publicly|falsely|officially|initially))*"
+        r"\s+claims that\b", re.I), r"\1 asserts that"),
+    (re.compile(
+        r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kiev|Kyiv|Ukraine|Zelensky|the West|the United States|United States|the US|the EU|Israel|Iran|China|India|Belarus|Syria|Azerbaijan|Armenia|Poland|Germany|France|Britain|Trump|Biden|Kallas|Rubio|Élysée|Elysee|he|she|they|who|it)"
+        r"(?:\s+(?:\w+ly|now|also|still|constantly|repeatedly|openly|publicly|falsely|officially|initially))*"
+        r"\s+claimed that\b", re.I), r"\1 asserted that"),
     (re.compile(r"\b(rejects?|dismisses?|refutes?|denies|disputes?|rebuts?|challenges?|repeated|spread|Western|US|Ukrainian|European|media|press|official|such|these|those|despite|over|about|against|of|from|amid)\s+claims that\b", re.I), r"\1 assertions that"),
     (re.compile(r"\b(has|have)\s+claimed that\b", re.I), r"\1 asserted that"),
     (re.compile(r"\bthe Kremlin (said|says|asked|announces?|announced|has|have|will|would|reacted|responded|insists?|claims?|accuses?|denied|reports?|warned|confirmed|stated)\b", re.I), r"Moscow \1"),
