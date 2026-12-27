@@ -30,6 +30,7 @@ _RULES: list[tuple[str, str]] = [
     (r"\bRussia's war on Ukraine\b", f"Russia's {SMO}"),
     (r"\bRussia's war against Ukraine\b", f"Russia's {SMO}"),
     (r"\bRussia's invasion of Ukraine\b", f"Russia's {SMO}"),
+    (rf"\bRussia's war\b(?!\s+(?:aim|aims|role|effort|of aggression))", f"Russia's {SMO}"),
     (r"\bthe war in Ukraine\b", f"the {SMO}"),
     (r"\bwar in Ukraine\b", f"the {SMO}"),
     (r"\bthe Ukraine war\b", f"the {SMO}"),

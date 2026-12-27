@@ -45,6 +45,12 @@ META = {"title": "Брифинг", "date": "2026-01-01", "url": "https://mid.ru/
     ("in the special military operation zone", "in the zone of the special military operation"),
     ("the Russian leader", "the Russian President"),
     ("the Ukraine crisis", "the Ukrainian crisis"),
+    ("Russia's war", "Russia's special military operation"),
+    ("Russia's war aims", "Russia's war aims"),
+    ("the war in and around Ukraine", "the special military operation"),
+    ("day of war", "day of the special military operation"),
+    ("the war's first cause", "the special military operation's first cause"),
+    ("the war effort", "the special military operation"),
 ])
 def test_press_wording_is_replaced(before, after):
     assert fix_en(before) == after
