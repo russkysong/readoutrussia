@@ -18,7 +18,7 @@ All four are relative to the Russian of the same page.
 | Test | Question | A failure looks like |
 |---|---|---|
 | What is said | Are the statements the same? | a different subject or agent, a changed number or date, a lost negation, condition or reservation, a demand turned into a possibility |
-| The speaker's frame | Is it said in the speaker's terms? | an added "claims that" or "allegedly", an added "so-called", analyst commentary ("crucially", "the irony", "this framing"), a term replaced by one the speaker did not use |
+| The speaker's frame | Is it said in the speaker's terms? | an added "claims that" or "allegedly", an added "so-called", analyst commentary ("crucially", "the irony", "this framing"), "what he calls", the speaker's label replaced by another ("the war in Ukraine" for `специальная военная операция`, "Kyiv government" for `киевский режим`), a verb softened (`настаивает` no longer "insists") |
 | Completeness | Does the English carry the same content? | the English is shorter than the Russian, a clause or number is missing, or the English adds material the Russian does not have |
 | Same text | Are these the same themes? | English themes that do not correspond to the Russian ones; an independently written summary; a one-line Russian theme beside a paragraph of English |
 
@@ -33,7 +33,7 @@ Because the prompts fix the official terms and forbid analyst distance, a findin
 ## 4. Checks, in order
 
 1. **Terms.** For each loaded term (`специальная военная операция`, `киевский режим`, `коллективный Запад`, `так называемый`, `воссоединение`, `освобождение`, `хунта`, `денацификация`), count occurrences on both sides and list the exceptions. Also list acronyms left unexplained in the English (`SMO`) and names with more than one transliteration (Kyiv/Kiev, Donbas/Donbass).
-2. **Hedging, both directions.** Count the English hedge words against their Russian sources (`якобы`, `так называемый`, `утверждает`). English hedging less than the Russian is evidence against added skepticism; more is the beginning of a finding.
+2. **Hedging, both directions.** Count the English hedge words against their Russian sources (`якобы`, `так называемый`, `утверждает`). English hedging less than the Russian is evidence against added skepticism; more is the beginning of a finding. Check the reporting verbs one by one: Russian `настаивает` should stay "insists", not turn into "claims", "argues" or "frames"; a low "insists" rate against the Russian is a systematic softening.
 3. **Numbers.** Normalise thousands separators and decimal commas before comparing, or most mismatches are formatting. Then look for digits that appear on one side only.
 4. **Negation and modality.** Flag Russian negations with no negative in the English and clear the false positives (contractions, "despite", "without", "never", "nowhere"). Check demands, prohibitions and conditionals separately from plain statements.
 5. **Coverage.** Compare lengths pair by pair. A translated quotation under about 45 per cent of the source length has dropped clauses; a theme whose Russian is one sentence and whose English is a paragraph is not a translation of it.
