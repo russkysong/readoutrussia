@@ -32,7 +32,7 @@ match:
 quotes_shown: 1
 threads:
   - key: ukraine
-    en: China and the war in Ukraine
+    en: China and the special military operation
     ru: Китай и конфликт на Украине
     terms: ['ukrain', 'kiev', 'kyiv', 'peace plan', 'position paper', 'friends of peace', 'украин', 'киев',
             'мирн\w* план', 'друзья мира']
