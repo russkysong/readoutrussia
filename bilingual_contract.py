@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 
 from digest_format import _EN_THEME, _RU_THEME, parse_bilingual, split_language_sections
+from terminology import review_terms
 from verify_quotes import BLOCKING_STATUSES, SourceText, _ellipsis_positions, match_quote, norm, numbers as _numbers
 
 ELLIPSIS_RE = re.compile(r"\.\.\.|…")
@@ -157,6 +158,8 @@ def validate_digest(body: str, sources: list[SourceText] | None = None, *,
     secs = parse_bilingual(body, clean=False)
     _check_structure(secs, report)
     en_part, ru_part = split_language_sections(body)
+    for term in review_terms(en_part):
+        report.add("western_wording", "review", "EN", term)
     for lang, part, pattern in (("EN", en_part, _EN_THEME), ("RU", ru_part, _RU_THEME)):
         ids = [int(m.group(1)) for m in pattern.finditer(part)]
         if ids != list(range(1, len(ids) + 1)):

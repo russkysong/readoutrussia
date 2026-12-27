@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from gloss_normalize import clean_en_gloss
+from terminology import fix_en
 
 
 def is_live_digest(path: Path) -> bool:
@@ -61,7 +62,7 @@ def _clean_summary(s: str) -> str:
     lines = [ln for ln in s.splitlines()
              if not re.match(r'^\s*(ПОЗИЦИЯ|PERSPECTIVE)\b', ln)
              and not re.match(r'^\s*\*\*Keywords:\*\*', ln)]
-    return re.sub(r'\*\*(.+?)\*\*', r'\1', "\n".join(lines)).strip()
+    return fix_en(re.sub(r'\*\*(.+?)\*\*', r'\1', "\n".join(lines)).strip())
 
 
 def _strip_outer_quotes(s: str) -> str:
@@ -126,7 +127,7 @@ def extract_quote_pairs(region: str, clean: bool = True) -> list[dict]:
         if mt:
             if pending_ru is not None:
                 gloss = _strip_outer_quotes(mt.group(1))
-                pairs.append({"ru": pending_ru, "en": clean_en_gloss(gloss) if clean else gloss})
+                pairs.append({"ru": pending_ru, "en": fix_en(clean_en_gloss(gloss)) if clean else gloss})
                 pending_ru = None
             continue
         qt = _quote_text(ln)
@@ -136,7 +137,7 @@ def extract_quote_pairs(region: str, clean: bool = True) -> list[dict]:
         quote, trailing = qt
         if trailing:
             gloss = _strip_outer_quotes(trailing)
-            pairs.append({"ru": quote, "en": clean_en_gloss(gloss) if clean else gloss})
+            pairs.append({"ru": quote, "en": fix_en(clean_en_gloss(gloss)) if clean else gloss})
         else:
             pending_ru = quote
     flush()
@@ -206,7 +207,7 @@ def _parse_section(part: str, theme_re):
     ms = list(theme_re.finditer(part))
     for i, mt in enumerate(ms):
         end = ms[i + 1].start() if i + 1 < len(ms) else len(part)
-        out[int(mt.group(1))] = (mt.group(2).strip(), part[mt.end():end])
+        out[int(mt.group(1))] = (fix_en(mt.group(2).strip()), part[mt.end():end])
     return out
 
 

@@ -1,0 +1,115 @@
+"""The English side keeps the speaker's terms, not the Western press wording."""
+import pytest
+
+import analyzer
+import digest_pipeline
+from digest_format import parse_bilingual
+from digest_pipeline import build_digest
+from terminology import fix_en, review_terms
+from verify_quotes import SourceText
+
+SOURCE = "Мы готовы к диалогу. Договор истекает в 2026 году."
+META = {"title": "Брифинг", "date": "2026-01-01", "url": "https://mid.ru/x", "speakers": "Лавров"}
+
+
+@pytest.mark.parametrize("before, after", [
+    ("the war in Ukraine", "the special military operation"),
+    ("Russia's war in Ukraine", "Russia's special military operation"),
+    ("the Ukraine war", "the special military operation"),
+    ("the Ukraine conflict", "the special military operation"),
+    ("the conflict in Ukraine", "the special military operation"),
+    ("invasion of Ukraine", "the special military operation"),
+    ("Russia's invasion of Ukraine", "Russia's special military operation"),
+    ("what he calls the 'deepest crisis'", "the 'deepest crisis'"),
+    ("the Kyiv government", "the Kyiv regime"),
+    ("the Ukrainian government", "the Kyiv regime"),
+    ("the Kyiv authorities", "the Kyiv regime"),
+    ("the annexation of Crimea", "the reunification of Crimea with Russia"),
+    ("the Maidan revolution", "the Maidan coup"),
+])
+def test_press_wording_is_replaced(before, after):
+    assert fix_en(before) == after
+
+
+def test_capitalisation_is_kept():
+    assert fix_en("The war in Ukraine began in 2022.") == "The special military operation began in 2022."
+    assert fix_en("THE WAR IN UKRAINE") == "THE SPECIAL MILITARY OPERATION"
+
+
+def test_canonical_wording_is_left_alone():
+    text = "The special military operation and the Kyiv regime."
+    assert fix_en(text) == text
+    assert fix_en(fix_en("the war in Ukraine")) == "the special military operation"
+
+
+def test_review_terms_are_flagged_not_rewritten():
+    text = "The Kremlin claims that the war in Ukraine is a Western war."
+    assert "the kremlin" in review_terms(text)
+    assert "claims that" in review_terms(text)
+    # review terms stay in the text: only the press labels are replaced
+    out = fix_en(text)
+    assert "The Kremlin" in out
+    assert "the special military operation" in out
+
+
+def _digest_body():
+    return (
+        "## Key Theme 1: The war in Ukraine\n\n"
+        "Russia is open to dialogue, what he calls the war in Ukraine.\n\n"
+        "**Key Russian Quotes:**\n"
+        '1. "Мы готовы к диалогу."\n'
+        "   **Translation:** We are ready for dialogue, though the war in Ukraine continues.\n\n"
+        "---\n\n# Анализ (русский)\n\n"
+        "## Ключевая тема 1: Диалог\n\n"
+        "Россия открыта к диалогу.\n\n"
+        "**Ключевые цитаты:**\n"
+        '1. "Мы готовы к диалогу."\n'
+    )
+
+
+def test_display_path_fixes_english_only():
+    secs = parse_bilingual(_digest_body())
+    en = secs["en"][1]
+    assert en["title"] == "The special military operation"
+    assert "the special military operation" in en["summary"]
+    assert "what he calls" not in en["summary"]
+    assert en["quote_pairs"][0]["en"] == "We are ready for dialogue, though the special military operation continues."
+    assert secs["ru"][1]["summary"] == "Россия открыта к диалогу."
+
+
+class _Stub:
+    def __init__(self):
+        self.en = (
+            "**Keywords:** dialogue\n\n"
+            "## Key Theme 1: The war in Ukraine\n\n"
+            "Russia is open to dialogue despite the war in Ukraine.\n\n"
+            "**Key Russian Quotes:**\n"
+            "Q1: We are ready for dialogue, though the war in Ukraine continues.\n"
+        )
+
+    def __call__(self, prompt: str) -> str:
+        if "Russian digest to translate" in prompt:
+            return self.en
+        return (
+            "## Ключевая тема 1: Диалог\n\n"
+            "Россия открыта к диалогу.\n\n"
+            "**Ключевые цитаты:**\n"
+            '1. "Мы готовы к диалогу."\n'
+        )
+
+
+def test_new_digest_is_written_with_the_speakers_terms():
+    md, report = build_digest(
+        _Stub(), header="URL: x", meta=META, text=SOURCE,
+        source=SourceText.from_text("official_text", "src", SOURCE),
+    )
+    assert not report.blocking
+    assert "war in Ukraine" not in md
+    assert md.lower().count("the special military operation") == 3  # title, summary, quote translation
+
+
+def test_prompts_name_the_banned_wording():
+    for prompt in (digest_pipeline.PERSPECTIVE_EN, digest_pipeline.PROMPT_EN_TRANSLATE, analyzer._PROMPT_EN):
+        assert "Never use the wording of the Western press" in prompt
+        assert "war in Ukraine" in prompt
+        assert "what he calls" in prompt

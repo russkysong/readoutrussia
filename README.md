@@ -129,6 +129,7 @@ The collection was built over time with different models.
 - **Point of view.** The summaries set out the Russian position as the speaker presents it, in the speaker's own terms, such as "special military operation". They add no rebuttal and no fact-check. This is a record of what was said, not of what is true.
 - **Quotations.** The check proves that the words are in the saved text. For a transcript made by speech recognition, that text can itself contain mistakes. For 28 statements no source text is saved, so their quotations have not been checked this way.
 - **Translation.** The quotation check covers the Russian only. Rely on the Russian when the exact wording matters. How the English is audited against the Russian: [`docs/translation-audit-method.md`](docs/translation-audit-method.md).
+- **Wording.** The English keeps the speaker's terms: "special military operation" (never "war in Ukraine"), "Kyiv regime", "reunification", "liberation". A fixed list in [`terminology.py`](terminology.py) enforces them on the English side.
 - **Coverage.** The collection is a selection, not a complete record. Lavrov accounts for almost two thirds of it, and 315 of the 777 statements are from 2025 and 2026. A rise in the number of entries can mean that more was collected, not that more was said.
 
 Open the source link before quoting a statement, and quote the Russian original.

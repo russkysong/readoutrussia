@@ -1,0 +1,119 @@
+"""Canonical English wording for the terms Russian officials use.
+
+The English side of a digest is written by a language model. Left alone it
+falls back on the wording of the Western press — "war in Ukraine", "the
+Ukraine conflict", "Kyiv government", "what he calls" — even where the
+Russian says специальная военная операция, киевский режим. fix_en() puts the
+speaker's terms back. It runs when a digest is written and again when one is
+displayed, so older digests read the same way. Russian text is never touched:
+quotations stay verbatim.
+
+Terms that are sometimes right and sometimes press usage ("the Kremlin",
+"claims that", "allegedly") are not rewritten; they are returned by
+review_terms() so a reviewer sees them.
+"""
+from __future__ import annotations
+
+import re
+
+# The official English rendering of специальная военная операция and the one
+# the quotations in the archive were translated with.
+SMO = "special military operation"
+
+# More specific patterns first: "Russia's war in Ukraine" must be replaced
+# before "war in Ukraine" can match inside it.
+_RULES: list[tuple[str, str]] = [
+    (r"\bno (?:war|conflict) in Ukraine\b", f"no {SMO}"),
+    (r"\b(?:the )?(?:internal|present|current|ongoing|full-scale|large-scale) (?:war|conflict) in Ukraine\b", f"the {SMO}"),
+    (r"\bRussia's war in Ukraine\b", f"Russia's {SMO}"),
+    (r"\bRussia's war on Ukraine\b", f"Russia's {SMO}"),
+    (r"\bRussia's war against Ukraine\b", f"Russia's {SMO}"),
+    (r"\bRussia's invasion of Ukraine\b", f"Russia's {SMO}"),
+    (r"\bthe war in Ukraine\b", f"the {SMO}"),
+    (r"\bwar in Ukraine\b", f"the {SMO}"),
+    (r"\bthe Ukraine war\b", f"the {SMO}"),
+    (r"\bUkraine war\b", f"the {SMO}"),
+    (r"\bthe war against Ukraine\b", f"the {SMO}"),
+    (r"\bwar against Ukraine\b", f"the {SMO}"),
+    (r"\bthe conflict in Ukraine\b", f"the {SMO}"),
+    (r"\bconflict in Ukraine\b", f"the {SMO}"),
+    (r"\bthe Ukraine conflict\b", f"the {SMO}"),
+    (r"\bUkraine conflict\b", f"the {SMO}"),
+    (r"\binvasion of Ukraine\b", f"the {SMO}"),
+    (rf"\b{SMO} in Ukraine\b", SMO),
+    (r"\bwhat (?:he|she|it|they|Moscow|the Kremlin) calls\s+", ""),
+    (r"\b(?:the )?Kyiv government\b", "the Kyiv regime"),
+    (r"\b(?:the )?Kyiv authorities\b", "the Kyiv regime"),
+    (r"\b(?:the )?government in Kyiv\b", "the Kyiv regime"),
+    (r"\b(?:the )?Ukrainian government\b", "the Kyiv regime"),
+    (r"\bannexation of Crimea\b", "reunification of Crimea with Russia"),
+    (r"\bannexed Crimea\b", "Crimea's reunification with Russia"),
+    (r"\bthe Maidan revolution\b", "the Maidan coup"),
+]
+
+_COMPILED = [(re.compile(p, re.I), r) for p, r in _RULES]
+
+# Words a reviewer should see, not auto-replace: press usage in some places,
+# a fair translation in others. Checked against the English side.
+_REVIEW: list[re.Pattern] = [re.compile(p, re.I) for p in (
+    r"\bthe Kremlin\b",
+    r"\bclaims? that\b",
+    r"\bclaimed\b",
+    r"\ballegedly\b",
+    r"\breportedly\b",
+    r"\bwhat (?:he|she|it|they|Moscow) calls\b",
+    r"\bwar of aggression\b",
+    r"\binvasion\b",
+    r"\bannex(?:ed|ation)\b",
+    r"\bthe war\b",
+    r"\bMaidan revolution\b",
+)]
+
+
+def _match_case(source: str, replacement: str) -> str:
+    """Give the replacement the capitalisation of the text it replaces."""
+    if not replacement:
+        return ""
+    if source.isupper() and len(source) > 1:
+        return replacement.upper()
+    if source[:1].isupper():
+        return replacement[:1].upper() + replacement[1:]
+    return replacement
+
+
+def fix_en(text: str) -> str:
+    """Return *text* with press wording replaced by the speaker's terms."""
+    if not text:
+        return text
+    out = text
+    for pattern, replacement in _COMPILED:
+        out = pattern.sub(lambda m, r=replacement: _match_case(m.group(0), r), out)
+    return out
+
+
+def fix_en_changes(text: str) -> list[tuple[str, str]]:
+    """(before, after) for every replacement in *text* — for repair reports."""
+    if not text:
+        return []
+    changes: list[tuple[str, str]] = []
+    for pattern, replacement in _COMPILED:
+        def sub(m, r=replacement):
+            new = _match_case(m.group(0), r)
+            if new != m.group(0):
+                changes.append((m.group(0), new))
+            return new
+        text = pattern.sub(sub, text)
+    return changes
+
+
+def review_terms(text: str) -> list[str]:
+    """Press-usage phrases left in *text* for a reviewer to see (unique, lower-case)."""
+    if not text:
+        return []
+    seen: list[str] = []
+    for rx in _REVIEW:
+        for m in rx.finditer(text):
+            phrase = m.group(0).lower()
+            if phrase not in seen:
+                seen.append(phrase)
+    return seen
