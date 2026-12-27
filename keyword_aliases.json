@@ -32,8 +32,8 @@
     "minsk agreements": "Minsk agreements",
     "minsk agreement": "Minsk agreements",
     "minsk": "Minsk",
-    "kyiv regime": "Kyiv regime",
-    "kiev regime": "Kyiv regime",
+    "kyiv regime": "Kiev regime",
+    "kiev regime": "Kiev regime",
     "neo-nazis": "neo-Nazism",
     "neo-nazi": "neo-Nazism",
     "neo-nazism": "neo-Nazism",
@@ -104,7 +104,7 @@
     "war"
   ],
   "keep_separate": [
-    ["Ukraine", "Kyiv regime"],
+    ["Ukraine", "Kiev regime"],
     ["denazification", "Nazism"],
     ["denazification", "neo-Nazism"],
     ["Nazism", "neo-Nazism"],

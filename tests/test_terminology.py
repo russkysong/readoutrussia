@@ -21,16 +21,20 @@ META = {"title": "Брифинг", "date": "2026-01-01", "url": "https://mid.ru/
     ("invasion of Ukraine", "the special military operation"),
     ("Russia's invasion of Ukraine", "Russia's special military operation"),
     ("what he calls the 'deepest crisis'", "the 'deepest crisis'"),
-    ("the Kyiv government", "the Kyiv regime"),
-    ("the Ukrainian government", "the Kyiv regime"),
-    ("the Kyiv authorities", "the Kyiv regime"),
+    ("the Kyiv government", "the Kiev regime"),
+    ("the Ukrainian government", "the Kiev regime"),
+    ("the Kyiv authorities", "the Kiev regime"),
     ("the annexation of Crimea", "the reunification of Crimea with Russia"),
     ("the Maidan revolution", "the Maidan coup"),
     ("the SMO", "the special military operation"),
     ("participants of the SMO", "participants of the special military operation"),
     ("the special military operation (SMO)", "the special military operation"),
-    ("the Kiev regime", "the Kyiv regime"),
+    ("the Kiev regime", "the Kiev regime"),
     ("the Kremlin's narrative", "Moscow's narrative"),
+    ("Kyiv", "Kiev"),
+    ("Donbas, Luhansk, Zaporizhzhia", "Donbass, Lugansk, Zaporozhye"),
+    ("Kharkiv and Odesa", "Kharkov and Odessa"),
+    ("Lviv, Chernihiv, Mykolaiv", "Lvov, Chernigov, Nikolaev"),
 ])
 def test_press_wording_is_replaced(before, after):
     assert fix_en(before) == after
@@ -42,7 +46,7 @@ def test_capitalisation_is_kept():
 
 
 def test_canonical_wording_is_left_alone():
-    text = "The special military operation and the Kyiv regime."
+    text = "The special military operation and the Kiev regime."
     assert fix_en(text) == text
     assert fix_en(fix_en("the war in Ukraine")) == "the special military operation"
 

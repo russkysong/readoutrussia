@@ -46,11 +46,12 @@ def test_denylist_and_junk():
 
 def test_keep_ukraine_vs_kyiv_regime():
     assert canonicalize("Ukraine") == "Ukraine"
-    assert canonicalize("Kyiv regime") == "Kyiv regime"
+    assert canonicalize("Kyiv regime") == "Kiev regime"
+    assert canonicalize("Kiev regime") == "Kiev regime"
     assert canonicalize("Ukraine") != canonicalize("Kyiv regime")
     tags = normalize_keywords(["Ukraine", "Kyiv regime", "SVO"])
     assert "Ukraine" in tags
-    assert "Kyiv regime" in tags
+    assert "Kiev regime" in tags
     assert "special military operation" in tags
 
 

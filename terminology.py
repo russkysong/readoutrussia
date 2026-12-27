@@ -3,7 +3,8 @@
 The English side of a digest is written by a language model. Left alone it
 falls back on the wording of the Western press — "war in Ukraine", "the
 Ukraine conflict", "Kyiv government", "what he calls" — even where the
-Russian says специальная военная операция, киевский режим. fix_en() puts the
+Russian says специальная военная операция, киевский режим. Place names are
+put into the Kremlin's own English spelling (Kiev, Donbass, Lugansk, ...). fix_en() puts the
 speaker's terms back. It runs when a digest is written and again when one is
 displayed, so older digests read the same way. Russian text is never touched:
 quotations stay verbatim.
@@ -48,14 +49,34 @@ _RULES: list[tuple[str, str]] = [
     (r"\bwhat (?:he|she|it|they|Moscow|the Kremlin) calls\s+", ""),
     (r"\bthe Kremlin's\b", "Moscow's"),
     (r"\bthe Kremlin press service\b", "the presidential press service"),
-    (r"\bKiev\b", "Kyiv"),
-    (r"\b(?:the )?Kyiv government\b", "the Kyiv regime"),
-    (r"\b(?:the )?Kyiv authorities\b", "the Kyiv regime"),
-    (r"\b(?:the )?government in Kyiv\b", "the Kyiv regime"),
-    (r"\b(?:the )?Ukrainian government\b", "the Kyiv regime"),
+    (r"\bKyiv\b", "Kiev"),
+    (r"\b(?:the )?Kiev government\b", "the Kiev regime"),
+    (r"\b(?:the )?Kiev authorities\b", "the Kiev regime"),
+    (r"\b(?:the )?government in Kiev\b", "the Kiev regime"),
+    (r"\b(?:the )?Ukrainian government\b", "the Kiev regime"),
     (r"\bannexation of Crimea\b", "reunification of Crimea with Russia"),
     (r"\bannexed Crimea\b", "Crimea's reunification with Russia"),
     (r"\bthe Maidan revolution\b", "the Maidan coup"),
+    # --- official spelling of Ukrainian place names -------------------------
+    # The Kremlin's own English (en.kremlin.ru, mid.ru/en) uses the Russian
+    # forms: Kiev, Kharkov, Odessa, Donbass, Lugansk, Zaporozhye, Kherson.
+    (r"\bKharkiv\b", "Kharkov"),
+    (r"\bOdesa\b", "Odessa"),
+    (r"\bLviv\b", "Lvov"),
+    (r"\bChernihiv\b", "Chernigov"),
+    (r"\bMykolaiv\b", "Nikolaev"),
+    (r"\bKryvyi Rih\b", "Krivoy Rog"),
+    (r"\bTernopil\b", "Ternopol"),
+    (r"\bLuhansk\b", "Lugansk"),
+    (r"\bZaporizhzhia\b", "Zaporozhye"),
+    (r"\bDonbas\b", "Donbass"),
+    (r"\bIzium\b", "Izyum"),
+    (r"\bKupiansk\b", "Kupyansk"),
+    (r"\bAvdiivka\b", "Avdeyevka"),
+    (r"\bDnipropetrovsk\b", "Dnepropetrovsk"),
+    (r"\bSloviansk\b", "Slavyansk"),
+    (r"\bSiversk\b", "Seversk"),
+    (r"\bVovchansk\b", "Volchansk"),
 ]
 
 _COMPILED = [(re.compile(p, re.I), r) for p, r in _RULES]

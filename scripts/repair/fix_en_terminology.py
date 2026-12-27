@@ -2,7 +2,7 @@
 """Rewrite press wording in the English side of every digest.
 
 Applies terminology.fix_en ("war in Ukraine" -> "special military operation",
-"Kyiv government" -> "the Kyiv regime", "what he calls" dropped, ...). The
+"Kyiv government" -> "the Kiev regime", "what he calls" dropped, ...). The
 Russian side is never touched: quotations stay verbatim. Idempotent.
 
 Run from repo root:  python3 scripts/repair/fix_en_terminology.py [--dry-run]
