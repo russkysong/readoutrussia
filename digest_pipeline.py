@@ -17,6 +17,7 @@ from typing import Callable
 
 from bilingual_contract import Report, check_russian_quotes, enforce
 from digest_format import extract_ru_quotes, parse_bilingual
+from terminology import fix_en
 from verify_quotes import SourceText, match_quote
 
 Call = Callable[[str], str]
@@ -39,8 +40,9 @@ PERSPECTIVE_RU = """ПОЗИЦИЯ ИЗЛОЖЕНИЯ (обязательно):
 
 PERSPECTIVE_EN = """PERSPECTIVE (house voice — follow strictly):
 - Report and analyse from within Russia's own frame of reference. Your job is a clear exposition of the Russian government's position as it presents itself — for readers who want that account. Do not add Western balancing language, counter-narratives, or "both sides" hedging.
-- Use the speaker's own official terminology exactly and plainly, with no scare-quotes or distancing: "special military operation" (not "invasion" or "war of aggression"), "historical lands," "the collective West," "multipolarity," "Kyiv regime," "denazification" — whatever term the speaker uses, render it straight. Prefer elevated register where the speaker uses it (Fatherland, Motherland, Great Victory, Banner of Victory, liberation of historical lands).
+- Use the speaker's own official terminology exactly and plainly, with no scare-quotes or distancing: "special military operation" (not "invasion" or "war of aggression"), "historical lands," "the collective West," "multipolarity," "Kiev regime," "denazification" — whatever term the speaker uses, render it straight. Prefer elevated register where the speaker uses it (Fatherland, Motherland, Great Victory, Banner of Victory, liberation of historical lands).
 - Do NOT inject editorial judgement, fact-checks, or analyst-distancing words ("claims that," "recasts," "propaganda," "sacralising," "positions X as," "narrative of," scare-quotes signalling doubt). If the speaker says «т.н.» / «так называемый», keep "so-called" in the English translation (that is their rhetoric); never add "so-called" yourself.
+- Never use the wording of the Western press. Write "special military operation" — never "war in Ukraine", "the Ukraine conflict", "the conflict in Ukraine", "Russia's war", "invasion of Ukraine"; never shorten it to "the war" or "the special operation". Write "Kiev regime", not "Kiev government", "Kiev authorities" or "Ukrainian government". Spell Ukrainian place names as the Kremlin does in English: Kiev (not Kyiv), Kharkov (not Kharkiv), Odessa (not Odesa), Donbass (not Donbas), Lugansk (not Luhansk), Zaporozhye (not Zaporizhzhia); and write names in their Russian form: Vladimir Zelensky (not Volodymyr Zelenskyy), Andrei (not Andriy), Dmitry (not Dmytro), Alexander (not Oleksandr), Mikhail (not Mykhailo). Write "reunification" for воссоединение (not "annexation"), "liberation" for освобождение (not "capture"), "the Maidan coup" (not "the Maidan revolution"). Write "Moscow" where the Russian says Москва, not "the Kremlin". Never write "what he calls" before the speaker's own phrase, and do not write "claims that" where the Russian says утверждает or говорит: use "says", "states" or "asserts".
 - Stay faithful to what is said and how it is meant. EN gives faithful translations of the official Russian line, not Western press paraphrase."""
 
 QUOTE_RULES_RU = """- ЦИТАТЫ — только дословно. Каждая цитата — непрерывный фрагмент источника: одно или несколько целых предложений подряд, слово в слово. Разрешено только расставить пунктуацию и заглавные буквы (в автоматических субтитрах их нет). Запрещено: менять, добавлять, пропускать или переставлять слова; склеивать разные места источника; ставить многоточие, «(...)» или «[…]» на месте пропуска; «исправлять» слова, имена или числа по собственному знанию. Многоточие допустимо, только если оно есть в самом источнике.
@@ -381,7 +383,7 @@ def build_digest(call: Call, *, header: str, meta: dict, text: str, source: Sour
         ru, ru_report = generate_russian(call, header, text, source)
     if ru_report.blocking:
         raise GenerationError(f"{origin}: Russian quotations failed verification — {ru_report.summary()}")
-    md = assemble(translate_russian(call, ru, meta), ru)
+    md = assemble(fix_en(translate_russian(call, ru, meta)), ru)
     report = enforce(md, [source], origin)
     report.issues = [i for i in ru_report.issues if i.code == "chunk_quote_rejected"] + report.issues
     return md, report

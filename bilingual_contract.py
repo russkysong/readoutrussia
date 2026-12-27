@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 
 from digest_format import _EN_THEME, _RU_THEME, parse_bilingual, split_language_sections
+from terminology import review_terms
 from verify_quotes import BLOCKING_STATUSES, SourceText, _ellipsis_positions, match_quote, norm, numbers as _numbers
 
 ELLIPSIS_RE = re.compile(r"\.\.\.|…")
@@ -118,6 +119,35 @@ def _check_theme_pair(n: int, te: dict, tr: dict, report: Report) -> None:
                    f"summary RU={_numbers(tr['summary'], language='ru')[:8]} EN={_numbers(te['summary'])[:8]}")
 
 
+_TERM_PAIRS: list[tuple[re.Pattern, re.Pattern]] = [
+    (re.compile(r"специальн\w*\s+военн\w*\s+операци|(?<![А-Яа-яЁё])СВО(?![А-Яа-яЁё])|спецопераци", re.I),
+     re.compile(r"special military operation", re.I)),
+    (re.compile(r"коллективн\w*\s+Запад", re.I), re.compile(r"collective West", re.I)),
+    (re.compile(r"киевск\w*\s+режим", re.I), re.compile(r"Kiev regime", re.I)),
+    (re.compile(r"многополярн\w*", re.I), re.compile(r"multipolar", re.I)),
+    (re.compile(r"неонацист\w*|неофашист\w*", re.I), re.compile(r"neo-?Nazi|neofascist", re.I)),
+]
+
+
+def _check_term_pairs(secs: dict, report: Report) -> None:
+    """Flag a theme whose Russian carries an official term the English drops."""
+    for n in sorted(set(secs["en"]) & set(secs["ru"])):
+        ru_t, en_t = secs["ru"][n], secs["en"][n]
+        ru_text = "\n".join(
+            [ru_t.get("title") or "", ru_t.get("summary") or "", ru_t.get("exchange") or ""]
+            + [p["ru"] for p in ru_t.get("quote_pairs", [])] + list(ru_t.get("ru_quotes", []))
+        )
+        en_text = "\n".join(
+            [en_t.get("title") or "", en_t.get("summary") or "", en_t.get("exchange") or ""]
+            + [p["en"] for p in en_t.get("quote_pairs", [])]
+        )
+        for ru_re, en_re in _TERM_PAIRS:
+            m = ru_re.search(ru_text)
+            if m and not en_re.search(en_text):
+                report.add("term_not_carried", "review", f"EN {n}",
+                           f"{m.group(0)} — English lacks it")
+
+
 def _check_quotes(secs: dict, sources: list[SourceText], report: Report) -> None:
     seen: set[str] = set()
     items = [(f"EN {n}", p["ru"]) for n, t in secs["en"].items() for p in t["quote_pairs"]]
@@ -157,12 +187,15 @@ def validate_digest(body: str, sources: list[SourceText] | None = None, *,
     secs = parse_bilingual(body, clean=False)
     _check_structure(secs, report)
     en_part, ru_part = split_language_sections(body)
+    for term in review_terms(en_part):
+        report.add("western_wording", "review", "EN", term)
     for lang, part, pattern in (("EN", en_part, _EN_THEME), ("RU", ru_part, _RU_THEME)):
         ids = [int(m.group(1)) for m in pattern.finditer(part)]
         if ids != list(range(1, len(ids) + 1)):
             report.add("theme_numbering", "block", lang, f"numbers={ids[:12]}")
     for n in sorted(set(secs["en"]) & set(secs["ru"])):
         _check_theme_pair(n, secs["en"][n], secs["ru"][n], report)
+    _check_term_pairs(secs, report)
     sources = [s for s in (sources or []) if s.norm]
     if sources:
         _check_quotes(secs, sources, report)

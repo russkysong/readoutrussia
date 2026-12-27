@@ -26,6 +26,7 @@ from digest_format import (  # noqa: F401 — re-exported for tests/scripts
     is_live_digest,
     parse_bilingual,
 )
+from terminology import fix_en
 import topic_pages
 from famous_quotes import scan_body_famous, tag_quotes
 from keyword_normalize import (
@@ -457,7 +458,7 @@ def _build_index() -> list[dict]:
         source = fm.get("source", "")
 
         # English list title for RU/EN toggle (see _extract_title_en)
-        title_en = _extract_title_en(fm, body)
+        title_en = fix_en(_extract_title_en(fm, body))
         display_title = title_en or title
 
         if "mid.ru" in source:
