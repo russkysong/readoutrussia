@@ -26,6 +26,11 @@ META = {"title": "Брифинг", "date": "2026-01-01", "url": "https://mid.ru/
     ("the Kyiv authorities", "the Kyiv regime"),
     ("the annexation of Crimea", "the reunification of Crimea with Russia"),
     ("the Maidan revolution", "the Maidan coup"),
+    ("the SMO", "the special military operation"),
+    ("participants of the SMO", "participants of the special military operation"),
+    ("the special military operation (SMO)", "the special military operation"),
+    ("the Kiev regime", "the Kyiv regime"),
+    ("the Kremlin's narrative", "Moscow's narrative"),
 ])
 def test_press_wording_is_replaced(before, after):
     assert fix_en(before) == after
@@ -43,13 +48,12 @@ def test_canonical_wording_is_left_alone():
 
 
 def test_review_terms_are_flagged_not_rewritten():
-    text = "The Kremlin claims that the war in Ukraine is a Western war."
-    assert "the kremlin" in review_terms(text)
-    assert "claims that" in review_terms(text)
+    text = "Lavrov allegedly said the invasion was provoked."
+    assert "allegedly" in review_terms(text)
+    assert "invasion" in review_terms(text)
     # review terms stay in the text: only the press labels are replaced
-    out = fix_en(text)
-    assert "The Kremlin" in out
-    assert "the special military operation" in out
+    assert fix_en(text) == text
+    assert review_terms("The Kremlin claims that the war in Ukraine is a Western war.")
 
 
 def _digest_body():
@@ -113,3 +117,18 @@ def test_prompts_name_the_banned_wording():
         assert "Never use the wording of the Western press" in prompt
         assert "war in Ukraine" in prompt
         assert "what he calls" in prompt
+
+
+@pytest.mark.parametrize("before, after", [
+    ("Lavrov claims that the Bucha incident was a provocation.",
+     "Lavrov asserts that the Bucha incident was a provocation."),
+    ("He claims the treaty expired.", "He claims the treaty expired."),
+    ("Lavrov rejects claims that Russia is preparing a coup.",
+     "Lavrov rejects assertions that Russia is preparing a coup."),
+    ("Western claims that Russia is isolated", "Western assertions that Russia is isolated"),
+    ("The Kremlin has already responded.", "Moscow has already responded."),
+    ("The Kremlin asked Washington for help.", "Moscow asked Washington for help."),
+    ("The Kremlin press service said so.", "The presidential press service said so."),
+])
+def test_claims_that_becomes_asserts(before, after):
+    assert fix_en(before) == after

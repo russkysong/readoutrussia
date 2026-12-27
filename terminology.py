@@ -41,7 +41,14 @@ _RULES: list[tuple[str, str]] = [
     (r"\bUkraine conflict\b", f"the {SMO}"),
     (r"\binvasion of Ukraine\b", f"the {SMO}"),
     (rf"\b{SMO} in Ukraine\b", SMO),
+    (r"\s*\((?:SMO|SVO)\)", ""),
+    (r"\bthe SMO\b", f"the {SMO}"),
+    (r"\bSMO's\b", f"{SMO}'s"),
+    (r"\bSMO\b", SMO),
     (r"\bwhat (?:he|she|it|they|Moscow|the Kremlin) calls\s+", ""),
+    (r"\bthe Kremlin's\b", "Moscow's"),
+    (r"\bthe Kremlin press service\b", "the presidential press service"),
+    (r"\bKiev\b", "Kyiv"),
     (r"\b(?:the )?Kyiv government\b", "the Kyiv regime"),
     (r"\b(?:the )?Kyiv authorities\b", "the Kyiv regime"),
     (r"\b(?:the )?government in Kyiv\b", "the Kyiv regime"),
@@ -52,6 +59,16 @@ _RULES: list[tuple[str, str]] = [
 ]
 
 _COMPILED = [(re.compile(p, re.I), r) for p, r in _RULES]
+
+# "Lavrov claims that" is the hedge of a sceptic; the Russian says утверждает.
+# These need the subject kept, so they carry a group.
+_GROUP_RULES: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kyiv|Ukraine|Zelensky|the West|he|she|they|who|it)\s+claims that\b", re.I), r"\1 asserts that"),
+    (re.compile(r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kyiv|Ukraine|Zelensky|the West|he|she|they|who|it)\s+claimed that\b", re.I), r"\1 asserted that"),
+    (re.compile(r"\b(rejects?|dismisses?|refutes?|denies|disputes?|rebuts?|challenges?|repeated|spread|Western|US|Ukrainian|European|media|press|official|such|these|those|despite|over|about|against|of|from|amid)\s+claims that\b", re.I), r"\1 assertions that"),
+    (re.compile(r"\b(has|have)\s+claimed that\b", re.I), r"\1 asserted that"),
+    (re.compile(r"\bthe Kremlin (said|says|asked|announces?|announced|has|have|will|would|reacted|responded|insists?|claims?|accuses?|denied|reports?|warned|confirmed|stated)\b", re.I), r"Moscow \1"),
+]
 
 # Words a reviewer should see, not auto-replace: press usage in some places,
 # a fair translation in others. Checked against the English side.
@@ -74,7 +91,7 @@ def _match_case(source: str, replacement: str) -> str:
     """Give the replacement the capitalisation of the text it replaces."""
     if not replacement:
         return ""
-    if source.isupper() and len(source) > 1:
+    if source.isupper() and len(source) > 4:
         return replacement.upper()
     if source[:1].isupper():
         return replacement[:1].upper() + replacement[1:]
@@ -86,6 +103,8 @@ def fix_en(text: str) -> str:
     if not text:
         return text
     out = text
+    for pattern, replacement in _GROUP_RULES:
+        out = pattern.sub(replacement, out)
     for pattern, replacement in _COMPILED:
         out = pattern.sub(lambda m, r=replacement: _match_case(m.group(0), r), out)
     return out
@@ -96,6 +115,13 @@ def fix_en_changes(text: str) -> list[tuple[str, str]]:
     if not text:
         return []
     changes: list[tuple[str, str]] = []
+    for pattern, replacement in _GROUP_RULES:
+        def subg(m, r=replacement):
+            new = m.expand(r)
+            if new != m.group(0):
+                changes.append((m.group(0), new))
+            return new
+        text = pattern.sub(subg, text)
     for pattern, replacement in _COMPILED:
         def sub(m, r=replacement):
             new = _match_case(m.group(0), r)
