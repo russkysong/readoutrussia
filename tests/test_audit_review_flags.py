@@ -25,6 +25,14 @@ The war continues.
 1. "Спецоперация идёт по плану."
    **Translation:** The special operation is going to plan.
 
+## Key Theme 3: The regime
+
+The regime continued the offensive.
+
+**Key Russian Quotes:**
+1. "Киевский режим продолжил наступление."
+   **Translation:** The Kiev regime continued the offensive.
+
 ---
 
 # Анализ (русский)
@@ -42,6 +50,13 @@ The war continues.
 
 **Ключевые цитаты:**
 1. "Спецоперация идёт по плану."
+
+## Ключевая тема 3: Режим
+
+Киевский режим продолжил наступление.
+
+**Ключевые цитаты:**
+1. "Киевский режим продолжил наступление."
 """
 
 
@@ -61,9 +76,11 @@ def test_scan_flags_press_wording_and_dropped_official_terms(tmp_path):
     tnc = {(r["where"], r["detail"]) for r in rows if r["code"] == "term_not_carried"}
     assert ("EN 1", "invasion") in ww
     assert ("EN 1", "allegedly") in ww
-    # theme 2: RU carries спецоперация + киевский режим; EN has neither
+    # theme 2: RU carries спецоперация + киевский режим; EN prose carries
+    # neither — the quotation gloss ("special operation") does not count.
     assert tnc == {("EN 2", "Спецопераци — English lacks it"),
-                   ("EN 2", "киевский режим — English lacks it")}
+                   ("EN 2", "киевский режим — English lacks it"),
+                   ("EN 3", "Киевский режим — English lacks it")}
 
 
 def test_scan_clean_theme_has_no_flags(tmp_path):

@@ -14,12 +14,20 @@ Two populations, both already defined by the pipeline:
 Writes logs/review_flags.tsv (file, code, where, detail) and prints one
 paragraph per code plus the worst offenders. Read-only: it never rewrites.
 
+Two corpus sources:
+  --digests DIR     the pipeline's digests/*.md (default; absent here)
+  --snapshot PATH   a docs/audit-snapshot-*.json from
+                    scripts/devtools/crawl_site_corpus.py, so the audit
+                    runs on any box without the pipeline.
+
     python scripts/check/audit_review_flags.py            # whole corpus
+    python scripts/check/audit_review_flags.py --snapshot docs/audit-snapshot.json
     python scripts/check/audit_review_flags.py --top 30   # per-term detail
 """
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from collections import Counter
@@ -45,8 +53,37 @@ def _theme_text(theme: dict, en: bool) -> str:
     return "\n".join(parts)
 
 
+def _tnc_text(theme: dict, en: bool) -> str:
+    """Term-carrying view: the digest's own prose, not the quotation glosses.
+
+    Quote translations render the quotation's register, so a term appearing
+    there is not the English carrying it. Same view as bilingual_contract and
+    as the snapshot (whose quotes are not attached to themes).
+    """
+    return "\n".join([theme.get("title") or "", theme.get("summary") or "",
+                      theme.get("exchange") or ""])
+
+
+def scan_digest(item: dict) -> list[dict]:
+    """Review flags for one snapshot digest {id, themes:[{n,title,ru,en}]}."""
+    rows = []
+    for theme in item["themes"]:
+        n = theme["n"]
+        en_text = "\n".join([theme.get("title") or "", theme.get("en") or ""])
+        for term in review_terms(en_text):
+            rows.append({"file": item["id"], "code": "western_wording",
+                         "where": f"EN {n}", "detail": term})
+        ru_text = "\n".join([theme.get("title") or "", theme.get("ru") or ""])
+        for ru_re, en_re in _TERM_PAIRS:
+            m = ru_re.search(ru_text)
+            if m and not en_re.search(en_text):
+                rows.append({"file": item["id"], "code": "term_not_carried",
+                             "where": f"EN {n}", "detail": f"{m.group(0)} — English lacks it"})
+    return rows
+
+
 def scan(path: Path, root: Path | None = None) -> list[dict]:
-    """Every review flag for one digest, in contract order."""
+    """Every review flag for one digest .md file, in contract order."""
     text = path.read_text(encoding="utf-8", errors="replace")
     rel = path.relative_to(root) if root else path
     secs = parse_bilingual(text, clean=False)
@@ -58,8 +95,8 @@ def scan(path: Path, root: Path | None = None) -> list[dict]:
                          "where": f"EN {n}", "detail": term})
         ru_text = _theme_text(secs["ru"][n], en=False)
         for ru_re, en_re in _TERM_PAIRS:
-            m = ru_re.search(ru_text)
-            if m and not en_re.search(en_text):
+            m = ru_re.search(_tnc_text(secs["ru"][n], en=False))
+            if m and not en_re.search(_tnc_text(secs["en"][n], en=True)):
                 rows.append({"file": str(rel), "code": "term_not_carried",
                              "where": f"EN {n}", "detail": f"{m.group(0)} — English lacks it"})
     return rows
@@ -69,13 +106,24 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", type=int, default=10, help="worst offenders per code")
     ap.add_argument("--digests", type=Path, default=ROOT / "digests")
+    ap.add_argument("--snapshot", type=Path, default=None,
+                    help="audit-snapshot JSON from crawl_site_corpus.py instead of digests/")
     args = ap.parse_args()
 
-    files = sorted(p for p in args.digests.rglob("*.md")
-                   if is_live_digest(p) and not p.name.endswith("_core.md"))
-    rows: list[dict] = []
-    for p in files:
-        rows += scan(p)
+    if args.snapshot:
+        snap = json.loads(args.snapshot.read_text(encoding="utf-8"))
+        items = snap["items"]
+        rows: list[dict] = []
+        for item in items:
+            rows += scan_digest(item)
+        n_files = len(items)
+    else:
+        files = sorted(p for p in args.digests.rglob("*.md")
+                       if is_live_digest(p) and not p.name.endswith("_core.md"))
+        rows = []
+        for p in files:
+            rows += scan(p)
+        n_files = len(files)
 
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text("file\tcode\twhere\tdetail\n" + "".join(
@@ -83,7 +131,7 @@ def main() -> int:
 
     by_code = Counter(r["code"] for r in rows)
     by_file = Counter(r["file"] for r in rows if r["code"] == "term_not_carried")
-    print(f"{len(files)} digests scanned, {len(rows)} review flag(s): "
+    print(f"{n_files} digests scanned, {len(rows)} review flag(s): "
           f"term_not_carried {by_code['term_not_carried']} "
           f"(in {len(by_file)} digests), western_wording {by_code['western_wording']}.")
     if by_file:
