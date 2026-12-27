@@ -35,6 +35,10 @@ META = {"title": "Брифинг", "date": "2026-01-01", "url": "https://mid.ru/
     ("Donbas, Luhansk, Zaporizhzhia", "Donbass, Lugansk, Zaporozhye"),
     ("Kharkiv and Odesa", "Kharkov and Odessa"),
     ("Lviv, Chernihiv, Mykolaiv", "Lvov, Chernigov, Nikolaev"),
+    ("Volodymyr Zelenskyy", "Vladimir Zelensky"),
+    ("Andriy Yermak and Dmytro Yarosh", "Andrei Yermak and Dmitry Yarosh"),
+    ("Stanytsia Luhanska, Petrovske, Zolote", "Stanitsa Luganskaya, Petrovskoye, Zolotoye"),
+    ("Chernivtsi, Enerhodar, Irpin, Dnipro", "Chernovtsy, Energodar, Irpen, Dnepr"),
 ])
 def test_press_wording_is_replaced(before, after):
     assert fix_en(before) == after
