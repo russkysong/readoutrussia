@@ -6,10 +6,18 @@ Applies terminology.fix_en ("war in Ukraine" -> "special military operation",
 Russian side is never touched: quotations stay verbatim. Idempotent.
 
 Run from repo root:  python3 scripts/repair/fix_en_terminology.py [--dry-run]
+
+--snapshot PATH repairs an audit snapshot from crawl_site_corpus.py instead
+of digests/: every theme title/summary and every quotation gloss is passed
+through fix_en, and the repaired snapshot is written back (gzip when the
+path ends in .gz). The snapshot is the corpus of record on machines that do
+not own digests/, so the audit worklists regenerate from repaired text.
 """
 from __future__ import annotations
 
 import argparse
+import gzip
+import json
 import sys
 from pathlib import Path
 
@@ -22,10 +30,63 @@ from terminology import fix_en, fix_en_changes  # noqa: E402
 DIGESTS = ROOT / "digests"
 
 
+def repair_snapshot_items(items: list[dict]) -> tuple[int, int]:
+    """Apply fix_en to one snapshot's English side, in place.
+
+    Returns (digests changed, replacements). Theme titles and summaries are
+    prose the pipeline wrote; quotation glosses are its translations of the
+    Russian quotes. Both are house voice, both are repaired. The Russian
+    theme text and the Russian quote text are never touched.
+    """
+    changed = replacements = 0
+    for item in items:
+        touched = False
+        for theme in item.get("themes") or []:
+            for key in ("title", "en"):
+                old = theme.get(key) or ""
+                if not old:
+                    continue
+                new = fix_en(old)
+                if new != old:
+                    theme[key] = new
+                    replacements += len(fix_en_changes(old))
+                    touched = True
+        for quote in item.get("quotes") or []:
+            if isinstance(quote, (list, tuple)) and len(quote) > 1:
+                old = quote[1] or ""
+                new = fix_en(old)
+                if new != old:
+                    quote[1] = new
+                    replacements += len(fix_en_changes(old))
+                    touched = True
+        if touched:
+            changed += 1
+    return changed, replacements
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--snapshot", type=Path, default=None,
+                    help="audit snapshot JSON (or .gz) from crawl_site_corpus.py "
+                         "instead of digests/; the repaired snapshot replaces it")
     args = ap.parse_args()
+
+    if args.snapshot is not None:
+        raw = gzip.open(args.snapshot, "rb").read() if args.snapshot.suffix == ".gz" \
+            else args.snapshot.read_bytes()
+        snap = json.loads(raw.decode("utf-8"))
+        changed, replacements = repair_snapshot_items(snap["items"])
+        if not args.dry_run:
+            data = json.dumps(snap, ensure_ascii=False).encode("utf-8")
+            if args.snapshot.suffix == ".gz":
+                gzip.open(args.snapshot, "wb").write(data)
+            else:
+                args.snapshot.write_bytes(data)
+        print(f"{changed} of {len(snap['items'])} digests changed, "
+              f"{replacements} replacement(s) total"
+              + (" (dry run)" if args.dry_run else ""))
+        return
 
     files = changed = replacements = 0
     for path in sorted(DIGESTS.rglob("*.md")):
