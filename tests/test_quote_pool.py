@@ -62,6 +62,20 @@ def test_one_gloss_for_two_different_quotes_is_reuse_not_drift():
     assert all(r["file"] == "a" for r in rows)
 
 
+def test_gloss_reused_row_names_the_other_quote_not_itself():
+    # Intra-digest pair: each row names the partner's Russian quote, so the
+    # first row (Q1) must name Q2 and not itself.
+    rows = scan_corpus([_item("a", [[Q1, G1], [Q2, G1]])])
+    details = [r["detail"] for r in rows]
+    assert details == [f"same English gloss as quote first seen in {Q2[:60]}",
+                       f"same English gloss as quote first seen in {Q1[:60]}"]
+    # Cross-digest pair: each row names the partner digest's id.
+    rows = scan_corpus([_item("a", [[Q1, G1]]), _item("b", [[Q2, G1]])])
+    detail = {r["file"]: r["detail"] for r in rows}
+    assert detail == {"a": "same English gloss as quote first seen in b",
+                      "b": "same English gloss as quote first seen in a"}
+
+
 def test_a_quote_glossed_identically_in_two_digests_is_clean():
     assert not scan_corpus([_item("a", [[Q1, G1]]), _item("b", [[Q1, G1]])])
 

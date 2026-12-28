@@ -78,19 +78,25 @@ def scan_corpus(items: list[dict]) -> list[dict]:
                 others = " | ".join(g[:60] for g in names if g != gloss)
                 rows.append({"file": file, "code": "quote_gloss_drift",
                              "where": "cross", "detail": f"also: {others}"})
-    by_gloss: dict[str, dict[str, str]] = {}
+    by_gloss: dict[str, dict[str, tuple[str, str]]] = {}
     for item in items:
         for ru, en in item.get("quotes", []):
             gloss = (en or "").strip()
             if not gloss:
                 continue
-            by_gloss.setdefault(norm(gloss), {}).setdefault(norm(ru), item["id"])
+            by_gloss.setdefault(norm(gloss), {}).setdefault(
+                norm(ru), (item["id"], ru))
     for variants in by_gloss.values():
         if len(variants) > 1:
-            first = variants[next(iter(variants))]
-            for ru_key, file in variants.items():
+            entries = list(variants.values())
+            for i, (file, ru) in enumerate(entries):
+                other_file, other_ru = entries[(i + 1) % len(entries)]
+                # Each row names its own partner, never itself; when the
+                # partner lives in the same digest, name the Russian quote.
+                partner = other_file if other_file != file else other_ru[:60]
                 rows.append({"file": file, "code": "gloss_reused",
-                             "where": "cross", "detail": f"same English gloss, other Russian quote first in {first}"})
+                             "where": "cross",
+                             "detail": f"same English gloss as quote first seen in {partner}"})
     return rows
 
 
