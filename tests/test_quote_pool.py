@@ -8,7 +8,7 @@ import gzip
 import json
 from pathlib import Path
 
-from scripts.check.audit_quote_pool import scan_corpus, scan_digest
+from scripts.check.audit_quote_pool import scan_corpus, scan_digest, write_report
 from scripts.check.audit_quotes import audit, rate
 
 Q1 = "Мы готовы к диалогу, но только на равноправной основе."
@@ -127,3 +127,39 @@ def test_audit_quotes_skips_repair_copies_and_archives(tmp_path):
     (digests / "archive").mkdir()
     (digests / "archive" / "old.md").write_text(DIGEST, encoding="utf-8")
     assert [r["file"] for r in aq.audit(digests)] == ["2026/abcdefghijk.md"]
+
+
+def test_write_report_groups_flags_per_digest_sorted_by_count(tmp_path):
+    rows = [
+        {"file": "a", "code": "repeat_quote", "where": "intra", "detail": Q1},
+        {"file": "b", "code": "quote_gloss_drift", "where": "cross", "detail": "also: X"},
+        {"file": "b", "code": "gloss_reused", "where": "cross", "detail": "same English gloss as quote first seen in y"},
+    ]
+    out = tmp_path / "worklist.md"
+    write_report(out, rows, {"a": "Digest A", "b": "Digest B"}, "2026-12-28")
+    text = out.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert lines[0] == "# Quote-pool worklist — generated 2026-12-28"
+    assert "2 digests flagged, 3 flags total" in lines[2]
+    assert "gloss_reused 1" in lines[2] and "quote_gloss_drift 1" in lines[2]
+    assert "repeat_quote 1" in lines[2]
+    # b has 2 flags: it must come before a.
+    assert lines.index("### Digest B (`b`)") < lines.index("### Digest A (`a`)")
+    # Quote-pool bullets carry no position, unlike the review worklist.
+    assert "- gloss_reused · same English gloss as quote first seen in y" in lines
+    assert "- repeat_quote · " + Q1 in lines
+
+
+def test_write_report_titles_come_from_snapshot_items(tmp_path):
+    titles = {"x": "Пресс-конференция"}
+    rows = [{"file": "x", "code": "repeat_quote", "where": "intra", "detail": Q1}]
+    out = tmp_path / "w.md"
+    write_report(out, rows, titles, "2026-12-28")
+    assert "### Пресс-конференция (`x`)" in out.read_text(encoding="utf-8")
+
+
+def test_write_report_falls_back_to_the_digest_id_without_a_title(tmp_path):
+    rows = [{"file": "x", "code": "gloss_reused", "where": "cross", "detail": "same gloss as b"}]
+    out = tmp_path / "w.md"
+    write_report(out, rows, {}, "2026-12-28")   # snapshot item with no title
+    assert "### x (`x`)" in out.read_text(encoding="utf-8")

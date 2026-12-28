@@ -19,6 +19,9 @@ Corpus sources (same pattern as audit_review_flags.py):
   --digests DIR     the pipeline's digests/*.md (default; absent here)
   --snapshot PATH   a docs/audit-snapshot-*.json from crawl_site_corpus.py
 
+Also writes a markdown worklist (--report, default
+docs/quote-pool-worklist.md) grouped per digest, sorted by flag count.
+
     python scripts/check/audit_quote_pool.py
     python scripts/check/audit_quote_pool.py --snapshot docs/audit-snapshot-2026-12-28.json.gz
     python scripts/check/audit_quote_pool.py --top 30
@@ -29,12 +32,13 @@ import argparse
 import json
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.check.audit_review_flags import _read_text  # noqa: E402
+from scripts.check.audit_review_flags import _digest_title, _read_text  # noqa: E402
 from verify_quotes import norm  # noqa: E402
 
 OUT = ROOT / "logs" / "quote_pool.tsv"
@@ -100,16 +104,45 @@ def scan_corpus(items: list[dict]) -> list[dict]:
     return rows
 
 
+def write_report(path: Path, rows: list[dict], titles: dict[str, str],
+                 generated: str) -> None:
+    """Group flags by digest into a markdown worklist, most-flagged first.
+
+    Same shape as audit_review_flags.write_report: header with totals and
+    generation date, then one section per digest ordered by flag count,
+    bullets ``- <code> · <detail>`` (the quote-pool rows carry no position).
+    """
+    per_file: dict[str, list[dict]] = {}
+    for r in rows:
+        per_file.setdefault(r["file"], []).append(r)
+    order = sorted(per_file, key=lambda f: (-len(per_file[f]), f))
+    by_code = Counter(r["code"] for r in rows)
+    lines = [f"# Quote-pool worklist — generated {generated}", ""]
+    lines.append(f"{len(order)} digests flagged, {len(rows)} flags total: "
+                 + ", ".join(f"{code} {by_code[code]}" for code in sorted(by_code)) + ".")
+    for f in order:
+        file_rows = per_file[f]
+        lines += ["", f"### {titles.get(f) or f} (`{f}`)", ""]
+        lines += [f"- {r['code']} · {r['detail']}" for r in file_rows]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", type=int, default=10, help="worst offenders per code")
     ap.add_argument("--digests", type=Path, default=ROOT / "digests")
     ap.add_argument("--snapshot", type=Path, default=None,
                     help="audit-snapshot JSON from crawl_site_corpus.py instead of digests/")
+    ap.add_argument("--report", type=Path, default=ROOT / "docs" / "quote-pool-worklist.md",
+                    help="markdown worklist path (per-digest, sorted by flag count)")
     args = ap.parse_args()
 
+    titles: dict[str, str] = {}
     if args.snapshot:
-        items = json.loads(_read_text(args.snapshot))["items"]
+        snap = json.loads(_read_text(args.snapshot))
+        items = snap["items"]
+        titles = {item["id"]: item.get("title") or "" for item in items}
     else:
         from digest_format import extract_quote_pairs, is_live_digest, parse_bilingual
         items = []
@@ -122,6 +155,7 @@ def main() -> int:
                           f'{q["ru"]}\n**Translation:** {q["en"]}' for q in t["quote_pairs"]),
                           clean=False)]
             items.append({"id": p.stem, "quotes": quotes})
+            titles[p.stem] = _digest_title(_read_text(p))
 
     rows: list[dict] = []
     for item in items:
@@ -131,6 +165,7 @@ def main() -> int:
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text("file\tcode\twhere\tdetail\n" + "".join(
         f"{r['file']}\t{r['code']}\t{r['where']}\t{r['detail']}\n" for r in rows), encoding="utf-8")
+    write_report(args.report, rows, titles, date.today().isoformat())
 
     by_code = Counter(r["code"] for r in rows)
     by_file = Counter(r["file"] for r in rows)
