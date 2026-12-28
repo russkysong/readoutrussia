@@ -190,6 +190,44 @@ def test_quote_selection_allows_caption_punctuation_and_capitalization():
                                [SourceText.from_text("official_text", "s", SOURCE)]).blocking
 
 
+def test_contract_blocks_stray_prompt_codes_and_template_leaks():
+    md = (
+        "## Key Theme 1: A\n\nSummary leaked Q1 plus Translation: marker.\n\n"
+        "> > stray blockquote line\n\n"
+        '**Key Russian Quotes:**\n1. "Q1"\n   **Translation:** Ready.\n\n---\n\n'
+        "# Анализ (русский)\n\n## Ключевая тема 1: А\n\nР.\n\n"
+        '**Ключевые цитаты:**\n1. "Q1"\n'
+    )
+    codes = {i.code for i in validate_digest(md).blocking}
+    assert {"en_stray_code", "en_template_leak"} <= codes
+
+
+def test_contract_reviews_cyrillic_left_in_english_prose():
+    md = (
+        "## Key Theme 1: A\n\nСмешение договороспособность leaked into the summary.\n\n"
+        '**Key Russian Quotes:**\n1. "Q1"\n   **Translation:** Ready.\n\n---\n\n'
+        "# Анализ (русский)\n\n## Ключевая тема 1: А\n\nР.\n\n"
+        '**Ключевые цитаты:**\n1. "Q1"\n'
+    )
+    report = validate_digest(md)
+    assert not report.blocking
+    assert any(i.code == "en_cyrillic" and i.severity == "review" for i in report.issues)
+
+
+def test_contract_reviews_thin_quote_glosses():
+    ru_q = ("Мы готовы к диалогу, но только на равноправной основе, "
+            "и продолжим эту работу столько, сколько потребуется.")
+    md = (
+        "## Key Theme 1: A\n\nS.\n\n"
+        f'**Key Russian Quotes:**\n1. "{ru_q}"\n   **Translation:** We are ready.\n\n---\n\n'
+        "# Анализ (русский)\n\n## Ключевая тема 1: А\n\nР.\n\n"
+        f'**Ключевые цитаты:**\n1. "{ru_q}"\n'
+    )
+    report = validate_digest(md)
+    assert not report.blocking
+    assert any(i.code == "gloss_too_thin" and i.severity == "review" for i in report.issues)
+
+
 def test_duplicate_theme_is_not_silently_overwritten():
     md, _ = _build(Stub(ru_first=Q1))
     md = md.replace("## Key Theme 2:", "## Key Theme 1:")

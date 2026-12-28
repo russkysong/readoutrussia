@@ -28,6 +28,12 @@ TEMPLATE_PLACEHOLDER_RE = re.compile(
 )
 CJK_RE = re.compile(r"[一-鿿぀-ヿ]")
 LATIN_WORD_RE = re.compile(r"\b[A-Za-z]{4,}\b")
+# Leftover prompt codes (Q1, К9, K99): a digit right after Q/K in either
+# alphabet. "Q1" in a template leak is the model echoing the prompt, not prose.
+_STRAY_CODE_RE = re.compile(r"(?<![A-Za-zА-Яа-яЁё])[QKК][0-9]{1,3}(?![A-Za-zА-Яа-яЁё0-9])")
+# A run of Cyrillic words — enough context to tell a parenthetical gloss
+# ("договороспособность") from a leaked sentence.
+_CYR_RUN_RE = re.compile(r"[А-Яа-яЁё]+(?:[»«\s,–—-][А-Яа-яЁё]+)*")
 
 
 @dataclass
@@ -111,6 +117,9 @@ def _check_theme_pair(n: int, te: dict, tr: dict, report: Report) -> None:
             continue
         if len(ELLIPSIS_RE.findall(p["ru"])) != len(ELLIPSIS_RE.findall(p["en"])):
             report.add("gloss_ellipsis_mismatch", "review", where, p["ru"][:80])
+        if len(p["ru"]) > 80 and len(p["en"]) < 0.5 * len(p["ru"]):
+            report.add("gloss_too_thin", "review", where,
+                       f"EN gloss {len(p['en'])} chars vs RU {len(p['ru'])}: {p['ru'][:60]}")
         if _numbers(p["ru"], language="ru") != _numbers(p["en"]):
             report.add("number_mismatch", "review", where,
                        f"quote RU={_numbers(p['ru'], language='ru')} EN={_numbers(p['en'])}")
@@ -131,6 +140,27 @@ _TERM_PAIRS: list[tuple[re.Pattern, re.Pattern]] = [
     (re.compile(r"неонацист\w*|неофашист\w*", re.I),
      re.compile(r"neo[\s\u2010-\u2015-]?nazi|neo[\s\u2010-\u2015-]?fascist|neofascist", re.I)),
 ]
+
+
+def _check_english(secs: dict, report: Report) -> None:
+    """Leak screen for the English side: prompt codes, template markers, stray Cyrillic.
+
+    Scans each EN theme's prose (title, summary, exchange), not its quote region:
+    the RU quote text inside the EN section is Russian by design.
+    """
+    for n in sorted(secs["en"]):
+        t = secs["en"][n]
+        prose = "\n".join([t.get("title") or "", t.get("summary") or "",
+                           t.get("exchange") or ""])
+        where = f"EN {n}"
+        for m in _STRAY_CODE_RE.finditer(prose):
+            report.add("en_stray_code", "block", where, m.group(0))
+        for m in re.finditer(r"(?<!\*\*)Translation:", prose):
+            report.add("en_template_leak", "block", where, m.group(0))
+        for m in re.finditer(r"^\s*>", prose, re.M):
+            report.add("en_template_leak", "block", where, "blockquote marker")
+        for m in _CYR_RUN_RE.finditer(prose):
+            report.add("en_cyrillic", "review", where, m.group(0)[:40])
 
 
 def _check_term_pairs(secs: dict, report: Report) -> None:
@@ -190,6 +220,7 @@ def validate_digest(body: str, sources: list[SourceText] | None = None, *,
     _check_scripts(body, split_language_sections(body)[1], report)
     secs = parse_bilingual(body, clean=False)
     _check_structure(secs, report)
+    _check_english(secs, report)
     en_part, ru_part = split_language_sections(body)
     for term in review_terms(en_part):
         report.add("western_wording", "review", "EN", term)
