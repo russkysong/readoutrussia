@@ -121,11 +121,15 @@ def _check_theme_pair(n: int, te: dict, tr: dict, report: Report) -> None:
 
 _TERM_PAIRS: list[tuple[re.Pattern, re.Pattern]] = [
     (re.compile(r"специальн\w*\s+военн\w*\s+операци|(?<![А-Яа-яЁё])СВО(?![А-Яа-яЁё])|спецопераци", re.I),
-     re.compile(r"special military operation", re.I)),
-    (re.compile(r"коллективн\w*\s+Запад", re.I), re.compile(r"collective West", re.I)),
-    (re.compile(r"киевск\w*\s+режим", re.I), re.compile(r"Kiev regime", re.I)),
-    (re.compile(r"многополярн\w*", re.I), re.compile(r"multipolar", re.I)),
-    (re.compile(r"неонацист\w*|неофашист\w*", re.I), re.compile(r"neo-?Nazi|neofascist", re.I)),
+     re.compile(r"special military operation|special operation|\bSMO\b|\bSVO\b", re.I)),
+    (re.compile(r"коллективн\w*\s+Запад", re.I),
+     re.compile(r"collective[\s\u2010-\u2015-]*West", re.I)),
+    (re.compile(r"киевск\w*\s+режим", re.I),
+     re.compile(r"(?:Kiev|Kyiv)[\s\u2010-\u2015-]*regime", re.I)),
+    (re.compile(r"многополярн\w*", re.I),
+     re.compile(r"multi[\s\u2010-\u2015-]?polar", re.I)),
+    (re.compile(r"неонацист\w*|неофашист\w*", re.I),
+     re.compile(r"neo[\s\u2010-\u2015-]?nazi|neo[\s\u2010-\u2015-]?fascist|neofascist", re.I)),
 ]
 
 
