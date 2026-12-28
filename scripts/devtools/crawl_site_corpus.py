@@ -113,9 +113,9 @@ def main() -> int:
     tmp = out.with_suffix(out.suffix + ".tmp")
     tmp.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
     tmp.replace(out)
+    gz = out.with_suffix(out.suffix + ".gz")
     try:
-        out.with_suffix(".json.gz").write_bytes(gzip.compress(
-            tmp.read_bytes() if out.suffix == ".json" else tmp.read_bytes(), 6))
+        gz.write_bytes(gzip.compress(out.read_bytes(), 6))
     except OSError:
         pass
     print(f"wrote {out} ({len(snapshot['items'])} digests, fetched {fetched} this run)")

@@ -1,5 +1,11 @@
-"""crawl_site_corpus.parse_page: sections -> themes, q-ru/q-en -> quotes."""
-from scripts.devtools.crawl_site_corpus import parse_page
+"""crawl_site_corpus.parse_page: sections -> themes, q-ru/q-en -> quotes.
+
+main(): the snapshot JSON plus a sibling .json.gz of the same bytes.
+"""
+import gzip
+import json
+
+from scripts.devtools.crawl_site_corpus import main, parse_page
 
 PAGE = """
 <section class="theme" id="theme-1">
@@ -38,3 +44,18 @@ def test_parse_page_extracts_themes_and_quote_pairs():
 def test_parse_page_without_sections_is_empty():
     d = parse_page("<main>nothing</main>")
     assert d == {"themes": [], "quotes": []}
+
+
+def test_main_writes_snapshot_and_sibling_gz(tmp_path, monkeypatch):
+    out = tmp_path / "snapshot.json"
+    monkeypatch.setattr(
+        "scripts.devtools.crawl_site_corpus.fetch",
+        lambda url, **kw: json.dumps({"count": 0, "items": []})
+        if url.endswith(".json") else PAGE)
+    monkeypatch.setattr("sys.argv", ["crawl_site_corpus.py", "--out", str(out)])
+    assert main() == 0
+    snap = json.loads(out.read_text(encoding="utf-8"))
+    assert snap["count"] == 0
+    gz = out.with_suffix(out.suffix + ".gz")
+    assert gz.exists(), "main() must write a .json.gz sibling"
+    assert gzip.decompress(gz.read_bytes()) == out.read_bytes()
