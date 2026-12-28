@@ -1,8 +1,8 @@
-"""audit_review_flags.scan: western_wording and term_not_carried per theme."""
+"""audit_review_flags.scan / write_report: flags and the markdown worklist."""
 import gzip
 from pathlib import Path
 
-from scripts.check.audit_review_flags import scan
+from scripts.check.audit_review_flags import scan, write_report
 
 DIGEST = """\
 ---
@@ -96,3 +96,39 @@ def test_scan_reads_gzipped_snapshots(tmp_path):
     d.write_bytes(gzip.compress(DIGEST.encode("utf-8")))
     rows = scan(d)
     assert any(r["code"] == "western_wording" and r["detail"] == "invasion" for r in rows)
+
+
+def test_write_report_groups_flags_per_digest_sorted_by_count(tmp_path):
+    rows = [
+        {"file": "a.md", "code": "western_wording", "where": "EN 1", "detail": "invasion"},
+        {"file": "b.md", "code": "western_wording", "where": "EN 1", "detail": "allegedly"},
+        {"file": "b.md", "code": "term_not_carried", "where": "EN 2", "detail": "СВО — English lacks it"},
+    ]
+    out = tmp_path / "worklist.md"
+    write_report(out, rows, {"a.md": "Digest A", "b.md": "Digest B"}, "2026-12-28")
+    text = out.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert lines[0] == "# Review worklist — generated 2026-12-28"
+    assert "2 digests flagged, 3 flags total" in lines[2]
+    # b.md has 2 flags: it must come before a.md.
+    assert lines.index("### Digest B (`b.md`)") < lines.index("### Digest A (`a.md`)")
+    assert "- EN 2 · term_not_carried · СВО — English lacks it" in lines
+    assert "- EN 1 · western_wording · invasion" in lines
+
+
+def test_write_report_titles_come_from_snapshot_items(tmp_path):
+    snap = {"items": [{"id": "x", "title": "Брифинг",
+                       "themes": [], "quotes": []}]}
+    titles = {item["id"]: item.get("title") or "" for item in snap["items"]}
+    rows = [{"file": "x", "code": "western_wording", "where": "EN 1", "detail": "invasion"}]
+    out = tmp_path / "w.md"
+    write_report(out, rows, titles, "2026-12-28")
+    assert "### Брифинг (`x`)" in out.read_text(encoding="utf-8")
+
+
+def test_write_report_title_from_front_matter_of_a_digest_file(tmp_path):
+    from scripts.check.audit_review_flags import _digest_title
+    p = _write(tmp_path, DIGEST)   # front matter carries title: "Брифинг"
+    assert _digest_title(p.read_text(encoding="utf-8")) == "Брифинг"
+    heading = _digest_title("# Only heading\n\ntext\n")
+    assert heading == "Only heading"

@@ -11,8 +11,10 @@ Two populations, both already defined by the pipeline:
                      неонацизм) and the English drops it; these need
                      regeneration, not substitution.
 
-Writes logs/review_flags.tsv (file, code, where, detail) and prints one
-paragraph per code plus the worst offenders. Read-only: it never rewrites.
+Writes logs/review_flags.tsv (file, code, where, detail), a markdown
+worklist (--report, default docs/review-worklist.md) grouped per digest
+and sorted by flag count, and prints one paragraph per code plus the
+worst offenders. Read-only: it never rewrites.
 
 Two corpus sources:
   --digests DIR     the pipeline's digests/*.md (default; absent here)
@@ -32,6 +34,7 @@ import json
 import re
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -115,12 +118,47 @@ def scan(path: Path, root: Path | None = None) -> list[dict]:
     return rows
 
 
+def _digest_title(text: str) -> str:
+    """First YAML front-matter title, else first markdown heading, else ""."""
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            m = re.search(r'^title:\s*["\']?(.+?)["\']?\s*$',
+                          text[3:end], re.M)
+            if m:
+                return m.group(1).strip()
+    m = re.search(r"^#+\s+(.+?)\s*$", text, re.M)
+    return m.group(1).strip() if m else ""
+
+
+def write_report(path: Path, rows: list[dict], titles: dict[str, str],
+                 generated: str) -> None:
+    """Group flags by digest into a markdown worklist, most-flagged first."""
+    per_file: dict[str, list[dict]] = {}
+    for r in rows:
+        per_file.setdefault(r["file"], []).append(r)
+    order = sorted(per_file, key=lambda f: (-len(per_file[f]), f))
+    by_code = Counter(r["code"] for r in rows)
+    lines = [f"# Review worklist — generated {generated}", ""]
+    lines.append(f"{len(order)} digests flagged, {len(rows)} flags total: "
+                 + ", ".join(f"{code} {by_code[code]}" for code in sorted(by_code))
+                 + ".")
+    for f in order:
+        file_rows = per_file[f]
+        lines += ["", f"### {titles.get(f) or f} (`{f}`)", ""]
+        lines += [f"- {r['where']} · {r['code']} · {r['detail']}" for r in file_rows]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", type=int, default=10, help="worst offenders per code")
     ap.add_argument("--digests", type=Path, default=ROOT / "digests")
     ap.add_argument("--snapshot", type=Path, default=None,
                     help="audit-snapshot JSON from crawl_site_corpus.py instead of digests/")
+    ap.add_argument("--report", type=Path, default=ROOT / "docs" / "review-worklist.md",
+                    help="markdown worklist path (per-digest, sorted by flag count)")
     args = ap.parse_args()
 
     if args.snapshot:
@@ -129,18 +167,22 @@ def main() -> int:
         rows: list[dict] = []
         for item in items:
             rows += scan_digest(item)
+        titles = {item["id"]: item.get("title") or "" for item in items}
         n_files = len(items)
     else:
         files = sorted(p for p in args.digests.rglob("*.md")
                        if is_live_digest(p) and not p.name.endswith("_core.md"))
         rows = []
+        titles = {}
         for p in files:
-            rows += scan(p)
+            rows += scan(p, args.digests)
+            titles[str(p.relative_to(args.digests))] = _digest_title(_read_text(p))
         n_files = len(files)
 
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text("file\tcode\twhere\tdetail\n" + "".join(
         f"{r['file']}\t{r['code']}\t{r['where']}\t{r['detail']}\n" for r in rows), encoding="utf-8")
+    write_report(args.report, rows, titles, date.today().isoformat())
 
     by_code = Counter(r["code"] for r in rows)
     by_file = Counter(r["file"] for r in rows if r["code"] == "term_not_carried")
