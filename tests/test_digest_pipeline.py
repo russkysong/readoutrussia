@@ -228,6 +228,39 @@ def test_contract_reviews_thin_quote_glosses():
     assert any(i.code == "gloss_too_thin" and i.severity == "review" for i in report.issues)
 
 
+def _cyrillic_label_digest(gloss: str) -> str:
+    return (
+        "## Key Theme 1: A\n\nSummary.\n\n"
+        f'**Key Russian Quotes:**\n1. "{Q1}"\n   **Translation:** {gloss}\n\n---\n\n'
+        "# Анализ (русский)\n\n## Ключевая тема 1: А\n\nР.\n\n"
+        f'**Ключевые цитаты:**\n1. "{Q1}"\n'
+    )
+
+
+def test_contract_reviews_a_short_cyrillic_speaker_label_as_a_gloss():
+    # Audit 3.2: a translation slot filled by the speaker's Cyrillic label.
+    report = validate_digest(_cyrillic_label_digest("(А.В.Новак)"))
+    assert not report.blocking
+    assert any(i.code == "gloss_cyrillic_label" and i.severity == "review"
+               and i.detail == "(А.В.Новак)" and "theme 1" in i.where
+               for i in report.issues)
+
+
+def test_contract_accepts_a_short_latin_speaker_label_as_a_gloss():
+    # Proper-noun glosses in Latin script are the accepted convention.
+    report = validate_digest(_cyrillic_label_digest("(al-Jubeir)"))
+    assert not any(i.code == "gloss_cyrillic_label" for i in report.issues)
+
+
+def test_contract_accepts_a_full_sentence_gloss():
+    # Long glosses translate the quote even when they mention a name; the
+    # label check applies only to short (< 40 chars) glosses.
+    gloss = ("Novak said that Russia and Iran are "
+             "partners on the road.")
+    report = validate_digest(_cyrillic_label_digest(gloss))
+    assert not any(i.code == "gloss_cyrillic_label" for i in report.issues)
+
+
 def test_duplicate_theme_is_not_silently_overwritten():
     md, _ = _build(Stub(ru_first=Q1))
     md = md.replace("## Key Theme 2:", "## Key Theme 1:")

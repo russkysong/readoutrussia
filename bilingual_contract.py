@@ -112,7 +112,7 @@ def _check_theme_pair(n: int, te: dict, tr: dict, report: Report) -> None:
     if en_side != ru_side:
         report.add("quote_selection_mismatch", "block", where,
                    f"EN section quotes={len(en_side)} RU section quotes={len(ru_side)}")
-    for p in pairs:
+    for qi, p in enumerate(pairs, 1):
         if not p["en"]:
             continue
         if len(ELLIPSIS_RE.findall(p["ru"])) != len(ELLIPSIS_RE.findall(p["en"])):
@@ -120,6 +120,17 @@ def _check_theme_pair(n: int, te: dict, tr: dict, report: Report) -> None:
         if len(p["ru"]) > 80 and len(p["en"]) < 0.5 * len(p["ru"]):
             report.add("gloss_too_thin", "review", where,
                        f"EN gloss {len(p['en'])} chars vs RU {len(p['ru'])}: {p['ru'][:60]}")
+        gloss = p["en"].strip()
+        if len(gloss) < 40:
+            letters = [c for c in gloss if c.isalpha()]
+            cyr = sum(1 for c in letters if "А" <= c.upper() <= "Я" or c.upper() == "Ё")
+            # A short gloss that is mostly Cyrillic is a speaker label left
+            # untranslated ("(А.В.Новак)"), not a translation. Latin proper
+            # nouns like "(al-Jubeir)" are labels too — but they are the
+            # accepted convention, so only the Cyrillic side flags.
+            if letters and cyr / len(letters) > 0.6:
+                report.add("gloss_cyrillic_label", "review", f"{where} quote {qi}",
+                           p["en"].strip())
         if _numbers(p["ru"], language="ru") != _numbers(p["en"]):
             report.add("number_mismatch", "review", where,
                        f"quote RU={_numbers(p['ru'], language='ru')} EN={_numbers(p['en'])}")
