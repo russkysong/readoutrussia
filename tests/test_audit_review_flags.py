@@ -1,4 +1,5 @@
 """audit_review_flags.scan: western_wording and term_not_carried per theme."""
+import gzip
 from pathlib import Path
 
 from scripts.check.audit_review_flags import scan
@@ -87,3 +88,11 @@ def test_scan_clean_theme_has_no_flags(tmp_path):
     text = DIGEST.replace("The invasion cost is allegedly high.", "The cost is high.")
     rows = scan(_write(tmp_path, text))
     assert not [r for r in rows if r["code"] == "western_wording" and r["where"] == "EN 1"]
+
+
+def test_scan_reads_gzipped_snapshots(tmp_path):
+    # The checked-in snapshot is .gz; scan detects by content, not suffix.
+    d = tmp_path / "snap.json.gz"
+    d.write_bytes(gzip.compress(DIGEST.encode("utf-8")))
+    rows = scan(d)
+    assert any(r["code"] == "western_wording" and r["detail"] == "invasion" for r in rows)

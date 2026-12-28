@@ -27,6 +27,7 @@ Two corpus sources:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
 import sys
@@ -41,6 +42,18 @@ from digest_format import is_live_digest, parse_bilingual  # noqa: E402
 from terminology import review_terms  # noqa: E402
 
 OUT = ROOT / "logs" / "review_flags.tsv"
+
+
+def _read_text(path: Path) -> str:
+    """Read a UTF-8 text file, transparently handling a gzip-magic sibling.
+
+    The checked-in snapshot is .json.gz; detect by content so callers pass
+    whichever suffix they have.
+    """
+    if path.read_bytes()[:2] == b"\x1f\x8b":
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
+            return f.read()
+    return path.read_text(encoding="utf-8", errors="replace")
 
 
 def _theme_text(theme: dict, en: bool) -> str:
@@ -84,7 +97,7 @@ def scan_digest(item: dict) -> list[dict]:
 
 def scan(path: Path, root: Path | None = None) -> list[dict]:
     """Every review flag for one digest .md file, in contract order."""
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = _read_text(path)
     rel = path.relative_to(root) if root else path
     secs = parse_bilingual(text, clean=False)
     rows = []
@@ -111,7 +124,7 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.snapshot:
-        snap = json.loads(args.snapshot.read_text(encoding="utf-8"))
+        snap = json.loads(_read_text(args.snapshot))
         items = snap["items"]
         rows: list[dict] = []
         for item in items:
