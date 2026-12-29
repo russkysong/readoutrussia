@@ -46,6 +46,41 @@ from terminology import review_terms  # noqa: E402
 
 OUT = ROOT / "logs" / "review_flags.tsv"
 
+# Western-wording terms the Russian side already carries. When the same
+# theme's RU text (title + ru, plus the digest's RU quote text) contains
+# the Russian counterpart, the English wording is the speaker's, not the
+# press's, and the western_wording flag is suppressed. Deterministic;
+# "Maidan revolution" has no RU counterpart and is never suppressed.
+_SUPPRESS_ATTRIBUTION = (
+    r"утвержда\w*|говорит|заявл\w*|подчёркива\w*|отметил\w*|назвал\w*|"
+    r"считает\w*|обвиня\w*|подчеркива\w*|добавил\w*|пояснил\w*|сказал\w*"
+)
+_SUPPRESS_HEDGE = r"якобы|дескать|по словам|как сообщается|сообщается|по данным"
+SUPPRESS: dict[str, re.Pattern] = {
+    "invasion": re.compile(r"вторж\w*", re.I),
+    "annexation": re.compile(r"аннекс\w*", re.I),
+    "annexed": re.compile(r"аннекс\w*", re.I),
+    "allegedly": re.compile(_SUPPRESS_HEDGE, re.I),
+    "reportedly": re.compile(_SUPPRESS_HEDGE, re.I),
+    # noun forms of война only — военн* adjectives do not carry "the war"
+    "the war": re.compile(r"войн[аыоеуя]\w*|войне|войны|войн\b", re.I),
+    "the kremlin": re.compile(r"кремл\w*", re.I),
+    "claim that": re.compile(_SUPPRESS_ATTRIBUTION, re.I),
+    "claims that": re.compile(_SUPPRESS_ATTRIBUTION, re.I),
+    "claimed": re.compile(_SUPPRESS_ATTRIBUTION, re.I),
+}
+# "war of aggression": an агресс* near a войн noun (either order, same phrase).
+SUPPRESS_AGGRESSION = re.compile(
+    r"агресс\w*\s+\S*войн\w*|войн\w*\s+\S*агресс\w*", re.I)
+
+
+def _suppressed(term: str, ru_text: str) -> bool:
+    """True when the RU side of the same theme carries this term."""
+    if term == "war of aggression":
+        return bool(SUPPRESS_AGGRESSION.search(ru_text))
+    rx = SUPPRESS.get(term)
+    return bool(rx and rx.search(ru_text))
+
 
 def _read_text(path: Path) -> str:
     """Read a UTF-8 text file, transparently handling a gzip-magic sibling.
@@ -83,15 +118,20 @@ def _tnc_text(theme: dict, en: bool) -> str:
 def scan_digest(item: dict) -> list[dict]:
     """Review flags for one snapshot digest {id, themes:[{n,title,ru,en}]}."""
     rows = []
+    quotes_ru = "\n".join(q[0] for q in (item.get("quotes") or []))
     for theme in item["themes"]:
         n = theme["n"]
         en_text = "\n".join([theme.get("title") or "", theme.get("en") or ""])
+        ru_text = "\n".join([theme.get("title") or "", theme.get("ru") or "",
+                             quotes_ru])
         for term in review_terms(en_text):
+            if _suppressed(term, ru_text):
+                continue
             rows.append({"file": item["id"], "code": "western_wording",
                          "where": f"EN {n}", "detail": term})
-        ru_text = "\n".join([theme.get("title") or "", theme.get("ru") or ""])
+        ru_only = "\n".join([theme.get("title") or "", theme.get("ru") or ""])
         for ru_re, en_re in _TERM_PAIRS:
-            m = ru_re.search(ru_text)
+            m = ru_re.search(ru_only)
             if m and not en_re.search(en_text):
                 rows.append({"file": item["id"], "code": "term_not_carried",
                              "where": f"EN {n}", "detail": f"{m.group(0)} — English lacks it"})
@@ -106,10 +146,12 @@ def scan(path: Path, root: Path | None = None) -> list[dict]:
     rows = []
     for n in sorted(set(secs["en"]) & set(secs["ru"])):
         en_text = _theme_text(secs["en"][n], en=True)
+        ru_text = _theme_text(secs["ru"][n], en=False)
         for term in review_terms(en_text):
+            if _suppressed(term, ru_text):
+                continue
             rows.append({"file": str(rel), "code": "western_wording",
                          "where": f"EN {n}", "detail": term})
-        ru_text = _theme_text(secs["ru"][n], en=False)
         for ru_re, en_re in _TERM_PAIRS:
             m = ru_re.search(_tnc_text(secs["ru"][n], en=False))
             if m and not en_re.search(_tnc_text(secs["en"][n], en=True)):
