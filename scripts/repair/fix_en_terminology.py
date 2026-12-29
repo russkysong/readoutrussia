@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -29,16 +30,41 @@ from terminology import fix_en, fix_en_changes  # noqa: E402
 
 DIGESTS = ROOT / "digests"
 
+# Sentence-initial framing adverbs: a capitalised "Notively, "/"Crucially, "/"Pointedly, "
+# at the very start of a theme EN title or EN summary, or right after a sentence end
+# (. ! ? , optionally followed by a closing quote). Mid-sentence adverbs stay, and
+# all framing usage is untouched. Measured: 32 candidates, all in en theme fields.
+_LEAD_MARKERS = re.compile(r"(?<!\w)(Notively|Crucially|Pointedly),\s+")
+_SENT_END = re.compile(r'[.!?]["\u201d\u2019)\s]\s*$')
 
-def repair_snapshot_items(items: list[dict]) -> tuple[int, int]:
-    """Apply fix_en to one snapshot's English side, in place.
 
-    Returns (digests changed, replacements). Theme titles and summaries are
-    prose the pipeline wrote; quotation glosses are its translations of the
-    Russian quotes. Both are house voice, both are repaired. The Russian
-    theme text and the Russian quote text are never touched.
+def trim_markers(text: str) -> tuple[str, int]:
+    """Drop sentence-initial Notively/Crucially/Pointedly. Returns (text, dropped).
+
+    Only at field start or after a sentence end; the next word is re-capitalized.
+    "Pointedly: " (no comma) and mid-sentence uses are left alone. Idempotent.
+    Splicing runs right-to-left so earlier match positions stay valid.
     """
-    changed = replacements = 0
+    result = text
+    dropped = 0
+    for m in reversed(list(_LEAD_MARKERS.finditer(text))):
+        if m.start() == 0 or _SENT_END.search(result[:m.start()]):
+            rest = result[m.end():]
+            result = result[:m.start()] + rest[:1].upper() + rest[1:]
+            dropped += 1
+    return result, dropped
+
+
+def repair_snapshot_items(items: list[dict]) -> tuple[int, int, int]:
+    """Apply fix_en + marker trim to one snapshot's English side, in place.
+
+    Returns (digests changed, replacements, markers dropped). Theme titles and
+    summaries are prose the pipeline wrote; quotation glosses are its
+    translations of the Russian quotes. Both are house voice, both are
+    repaired. The Russian theme text and the Russian quote text are never
+    touched.
+    """
+    changed = replacements = markers = 0
     for item in items:
         touched = False
         for theme in item.get("themes") or []:
@@ -46,22 +72,24 @@ def repair_snapshot_items(items: list[dict]) -> tuple[int, int]:
                 old = theme.get(key) or ""
                 if not old:
                     continue
-                new = fix_en(old)
+                new, dropped = trim_markers(old)
+                markers += dropped
+                new = fix_en(new)   # repairs land idempotently on rerun
                 if new != old:
                     theme[key] = new
-                    replacements += len(fix_en_changes(old))
+                    replacements += len(fix_en_changes(old)) + dropped
                     touched = True
         for quote in item.get("quotes") or []:
             if isinstance(quote, (list, tuple)) and len(quote) > 1:
                 old = quote[1] or ""
-                new = fix_en(old)
+                new = fix_en(old)   # repairs land idempotently on rerun
                 if new != old:
                     quote[1] = new
                     replacements += len(fix_en_changes(old))
                     touched = True
         if touched:
             changed += 1
-    return changed, replacements
+    return changed, replacements, markers
 
 
 def main() -> None:
@@ -76,7 +104,7 @@ def main() -> None:
         raw = gzip.open(args.snapshot, "rb").read() if args.snapshot.suffix == ".gz" \
             else args.snapshot.read_bytes()
         snap = json.loads(raw.decode("utf-8"))
-        changed, replacements = repair_snapshot_items(snap["items"])
+        changed, replacements, markers = repair_snapshot_items(snap["items"])
         if not args.dry_run:
             data = json.dumps(snap, ensure_ascii=False).encode("utf-8")
             if args.snapshot.suffix == ".gz":
@@ -84,8 +112,8 @@ def main() -> None:
             else:
                 args.snapshot.write_bytes(data)
         print(f"{changed} of {len(snap['items'])} digests changed, "
-              f"{replacements} replacement(s) total"
-              + (" (dry run)" if args.dry_run else ""))
+              f"{replacements} replacement(s) total ({markers} marker trim(s)"
+              + (", dry run)" if args.dry_run else ")"))
         return
 
     files = changed = replacements = 0
