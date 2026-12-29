@@ -145,7 +145,10 @@ _TERM_PAIRS: list[tuple[re.Pattern, re.Pattern]] = [
     (re.compile(r"коллективн\w*\s+Запад", re.I),
      re.compile(r"collective[\s\u2010-\u2015-]*West", re.I)),
     (re.compile(r"киевск\w*\s+режим", re.I),
-     re.compile(r"(?:Kiev|Kyiv)[\s\u2010-\u2015-]*regime", re.I)),
+     # Qualifier-tolerant: "Kiev coup regime" still carries киевский режим.
+     # Widened only on regime (measured 2/30 misses cleared); a side/
+     # authorities carry list measured 0/30 and stays on the worklist.
+     re.compile(r"(?:Kiev|Kyiv)[^.\n]{0,40}?regime", re.I)),
     (re.compile(r"многополярн\w*", re.I),
      re.compile(r"multi[\s\u2010-\u2015-]?polar", re.I)),
     (re.compile(r"неонацист\w*|неофашист\w*", re.I),
