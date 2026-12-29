@@ -169,3 +169,47 @@ def test_contract_flags_a_dropped_official_term():
     )
     report = validate_digest(body)
     assert any(i.code == "term_not_carried" for i in report.issues)
+
+
+# --- Possessive-subject claim rules: "X's claim that" -> "X's assertion that".
+# The corpus measure: 46 digests / 54 occurrences, all singular "claim";
+# "claims that" after a possessive never occurs.
+
+@pytest.mark.parametrize("before, after", [
+    ("Kallas's claim that the EU is weak.", "Kallas's assertion that the EU is weak."),
+    ("Macron's claim that Russia chose France as an enemy.",
+     "Macron's assertion that Russia chose France as an enemy."),
+    ("Leyen's claim that the week is decisive.",
+     "Leyen's assertion that the week is decisive."),
+    ("Blinken's claim that all countries want US leadership.",
+     "Blinken's assertion that all countries want US leadership."),
+    ("Rubio's claim that Anchorage failed.",
+     "Rubio's assertion that Anchorage failed."),
+    ("Rubio\u2019s claim that Anchorage failed.",
+     "Rubio\u2019s assertion that Anchorage failed."),
+    ("host's claim that it works.", "host's assertion that it works."),
+    ("NATO's claim that Russia is isolated.",
+     "NATO's assertion that Russia is isolated."),
+    ("Lavrov's claim that the terms changed.",
+     "Lavrov's assertion that the terms changed."),
+])
+def test_possessive_claim_becomes_assertion(before, after):
+    assert fix_en(before) == after
+    assert fix_en(after) == after   # idempotent
+
+
+def test_possessive_claim_rules_keep_gerunds_and_verbs():
+    # Only the noun "claim" carries a possessive subject in the corpus.
+    assert fix_en("Russia's claiming of Korolev is offered back.") == \
+        "Russia's claiming of Korolev is offered back."
+    assert fix_en("Russia's claimed openness.") == "Russia's claimed openness."
+
+
+def test_kiev_regime_carry_tolerates_qualifiers():
+    from bilingual_contract import _TERM_PAIRS
+    en_re = dict(_TERM_PAIRS)[
+        next(ru for ru, _ in _TERM_PAIRS if "киевск" in ru.pattern)]
+    assert en_re.search("the Kiev coup regime insists")
+    assert en_re.search("a Nazi Kyiv regime")
+    assert not en_re.search("Kiev side insists")
+    assert not en_re.search("nothing here")

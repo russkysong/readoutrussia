@@ -133,6 +133,11 @@ _COMPILED = [(re.compile(p, re.I), r) for p, r in _RULES]
 # "Lavrov claims that" is the hedge of a sceptic; the Russian says утверждает.
 # These need the subject kept, so they carry a group.
 _GROUP_RULES: list[tuple[re.Pattern, str]] = [
+    # Possessive-subject claim: "Kallas's claim that" -> "Kallas's assertion
+    # that". Measured: 46 digests / 54 occurrences, all singular "claim";
+    # both apostrophes (U+0027 and U+2019) occur, the subject is one word.
+    # Before the generic \bclaims that\b rule so the noun is not missed.
+    (re.compile(r"\b(\w+['\u2019]s)\s+claim\s+that\b"), r"\1 assertion that"),
     (re.compile(
         r"\b(Lavrov|Zakharova|Putin|Russia|Moscow|Washington|NATO|Kiev|Kyiv|Ukraine|Zelensky|the West|the United States|United States|the US|the EU|Israel|Iran|China|India|Belarus|Syria|Azerbaijan|Armenia|Poland|Germany|France|Britain|Trump|Biden|Kallas|Rubio|Élysée|Elysee|he|she|they|who|it)"
         r"(?:\s+(?:\w+ly|now|also|still|constantly|repeatedly|openly|publicly|falsely|officially|initially))*"
