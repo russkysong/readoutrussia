@@ -163,3 +163,73 @@ def test_write_report_falls_back_to_the_digest_id_without_a_title(tmp_path):
     out = tmp_path / "w.md"
     write_report(out, rows, {}, "2026-12-28")   # snapshot item with no title
     assert "### x (`x`)" in out.read_text(encoding="utf-8")
+
+# --- fix_quote_pool.repair_items: dedupe, gloss unification, fragment drop.
+
+from scripts.repair.fix_quote_pool import repair_items
+
+
+def test_repair_dedupes_identical_pairs_keeping_the_first():
+    item = _item("a", [[Q1, G1], [Q2, G2], [Q1, G1]])
+    changed, dropped, rewrote = repair_items([item])
+    assert (changed, dropped, rewrote) == (1, 1, 0)
+    assert item["quotes"] == [[Q1, G1], [Q2, G2]]
+
+
+def test_repair_dedupe_keeps_a_repeat_whose_gloss_differs():
+    # Same RU, different gloss: unified to the first gloss (b), then the
+    # repeat becomes an identical pair and is dropped (a).
+    item = _item("a", [[Q1, G1], [Q2, G2], [Q1, "We are ready for dialogue, on equal terms."]])
+    changed, dropped, rewrote = repair_items([item])
+    assert (changed, dropped, rewrote) == (1, 1, 1)
+    assert item["quotes"] == [[Q1, G1], [Q2, G2]]
+
+
+def test_repair_unifies_gloss_to_the_first_occurrence_in_snapshot_order():
+    items = [_item("a", [[Q1, G1]]),
+             _item("b", [[Q1, "We are ready, on equal terms."]])]
+    changed, dropped, rewrote = repair_items(items)
+    assert (changed, dropped, rewrote) == (1, 0, 1)
+    assert items[1]["quotes"] == [[Q1, G1]]
+
+
+def test_repair_drops_a_truncated_fragment_sharing_a_full_quote_gloss():
+    short = "Недавно в"
+    full = "Недавно в Ankara прошёл концерт."
+    item = _item("a", [[short, G1], [full, G1]])
+    changed, dropped, rewrote = repair_items([item])
+    assert (changed, dropped, rewrote) == (1, 1, 0)
+    assert item["quotes"] == [[full, G1]]
+
+
+def test_repair_keeps_a_fragment_whose_gloss_differs_from_the_full_quote():
+    short = "Недавно в"
+    item = _item("a", [[short, "A ceremonial concert"], ["Недавно в Ankara прошёл концерт.", G1]])
+    changed, dropped, rewrote = repair_items([item])
+    assert (changed, dropped, rewrote) == (0, 0, 0)
+    assert item["quotes"] == [[short, "A ceremonial concert"],
+                              ["Недавно в Ankara прошёл концерт.", G1]]
+
+
+def test_repair_is_idempotent():
+    items = [_item("a", [[Q1, G1], [Q2, G2], [Q1, G1], [Q1, "Another gloss."]])]
+    assert repair_items(items) == (1, 2, 1)
+    first = json.loads(json.dumps(items[0]))
+    assert repair_items(items) == (0, 0, 0)
+    assert items[0] == first
+
+
+def test_repair_dry_run_leaves_a_gzipped_snapshot_untouched(tmp_path):
+    from scripts.repair.fix_quote_pool import main as qp_main
+    import sys as _sys
+    p = tmp_path / "snap.json.gz"
+    payload = {"items": [_item("a", [[Q1, G1], [Q1, G1]])]}
+    before = gzip.compress(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+    p.write_bytes(before)
+    old_argv = _sys.argv
+    _sys.argv = ["fix_quote_pool.py", "--dry-run", "--snapshot", str(p)]
+    try:
+        assert qp_main() == 0
+    finally:
+        _sys.argv = old_argv
+    assert p.read_bytes() == before
