@@ -4,11 +4,11 @@
 Three measured defect classes (docs/translation-audit-findings.md 3.4):
 
 1. ``"RU" ... Translation: "EN"`` pairs spliced into the English theme
-   (29 themes, 2 digests).  The English gloss is kept, the Russian half and
-   the ``Translation:`` label are dropped:
-   - bullet shape:   ``*   "RU"\n    *   "EN"``        -> ``"EN"``
-   - blockquote:     ``"RU"\n>\n> Translation: "EN"``  -> ``"EN"``
-   - bare shape:     ``"RU"\nTranslation: "EN"``       -> ``"EN"``
+   (29 themes, 2 digests, 56 pairs).  The English gloss is kept, the Russian
+   half and the ``Translation:`` label are dropped:
+   - bullet shape:   ``*   "RU"\n    *   Translation: "EN"`` -> ``"EN"``
+   - guillemet shape: ``*   «RU»\n    Translation: "EN"``   -> ``"EN"``
+   - blockquote:     ``> RU\n>\n> Translation: EN``         -> ``EN``
    The RU half is NOT duplicated into the quote pool: in 32a3bec421 both
    glosses already exist as pool quotes, and 6924bbfb1d's RU halves are
    transcript fragments whose verbatim form the summary pipeline does not
@@ -40,13 +40,25 @@ sys.path.insert(0, str(REPO_ROOT))
 SNAPSHOT = REPO_ROOT / "docs" / "audit-snapshot-2026-12-28.json.gz"
 
 # 1. Translation-pair splices (ru half + label + en gloss) -> en gloss alone.
-#    Shapes: "*   "RU"\n    *   Translation: "EN"", "> «RU»\n>\n> Translation: "EN"",
-#    and bare ""RU"\nTranslation: "EN"".  The label is required in all three.
+#    Quoted shapes: "*   "RU"\n    *   Translation: "EN"", "*   «RU»\n
+#    Translation: "EN"", bare ""RU"\nTranslation: "EN"".  The label is required
+#    in all of them (see _BQ_PAIR_RE for the unquoted blockquote pair).
 _PAIR_RE = re.compile(
     r'(?:"[^"\n]{10,}"|\u00ab[^\n]{10,}\u00bb)\n'   # ru half on its own line
-    r'(?:    \*\s+|>\s*\n>?\s*)?'   # bullet indent, blockquote marker(s), or none
-    r'Translation:\s*'              # label (required — distinguishes pairs)
-    r'"[^"\n]{2,}"'                 # en gloss
+    r'[ \t]*(?:\*[ \t]+|>\s*\n[ \t]*>?[ \t]*)?'   # optional bullet or quote marker
+    r'Translation:[ \t]*'           # label (required — distinguishes pairs)
+    r'(?P<gloss>"[^"\n]{2,}")'      # quoted en gloss
+)
+
+# Blockquote shape: unquoted ru paragraph, label, unquoted en gloss.
+#   > RU text
+#   >
+#   > Translation: EN text
+_BQ_PAIR_RE = re.compile(
+    r'^[ \t]*>[ \t]*(?P<ru>[^\n]{10,})\n'
+    r'[ \t]*(?:>[ \t]*\n)?'
+    r'[ \t]*>[ \t]*Translation:[ \t]*(?P<gloss>[^\n]+)',
+    re.MULTILINE,
 )
 
 # 2a. heading code: "## К9: Title" -> "Title"
@@ -58,18 +70,15 @@ _TAIL_CODE_RE = re.compile(r"\n\s*\n(?:[QKК]\d{1,3}(?:\s*\([^)]*\))?)\s*$")
 _HOMOGLYPH_RE = re.compile("Quотes")  # Cyrillic o+т inside "Quotes"
 
 
-def _pair_repl(m):
-    # keep the last quoted span of the match (the English gloss)
-    spans = list(re.finditer(r'"[^"\n]*"', m.group(0)))
-    return spans[-1].group(0) if spans else m.group(0)
-
-
 def repair_items(items):
     pairs = headings = tails = homoglyphs = 0
     for item in items:
         for theme in item.get("themes", []):
             en = theme.get("en", "")
-            new, n = _PAIR_RE.subn(_pair_repl, en)
+            new, n = _PAIR_RE.subn(lambda m: m.group("gloss"), en)
+            if n:
+                en, pairs = new, pairs + n
+            new, n = _BQ_PAIR_RE.subn(lambda m: m.group("gloss"), en)
             if n:
                 en, pairs = new, pairs + n
             new, n = _HEADING_CODE_RE.subn("", en)
