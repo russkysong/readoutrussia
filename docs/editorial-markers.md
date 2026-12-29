@@ -1,4 +1,4 @@
-# Editorial markers — generated 2026-12-29
+# Editorial markers — generated 2026-12-30
 
 777 digests scanned, 129 flagged with >= 2 marker hits (markers: crucially, notably, framing, pointedly, explicitly, the core irony, signature of; case-insensitive, theme title + EN summary).
 

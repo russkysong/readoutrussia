@@ -1,6 +1,6 @@
-# Review worklist — generated 2026-12-29
+# Review worklist — generated 2026-12-30
 
-118 digests flagged, 209 flags total: term_not_carried 114, western_wording 95.
+118 digests flagged, 212 flags total: term_not_carried 122, western_wording 90.
 
 ### Брифинг официального представителя МИД России М.В.Захаровой, Москва, 18 июня 2026 года (`2026-06-18/midru_Брифинг_официального_представителя_МИД_России_М_В_Захаровой__20260621_1007.md`)
 
@@ -84,6 +84,20 @@
 - EN 5 · western_wording · war of aggression
 - EN 5 · western_wording · maidan revolution
 
+### Брифинг М.Захаровой, Москва, 27 августа 2026 года (`2026-08-27/mfa_COPE6HSn59s.md`)
+
+- EN 2 · term_not_carried · Киевский режим — English lacks it
+- EN 4 · term_not_carried · киевский режим — English lacks it
+- EN 5 · term_not_carried · киевского режим — English lacks it
+- EN 23 · western_wording · allegedly
+
+### Брифинг М.Захаровой, Владивосток, 1 сентября 2026 года (`2026-09-02/mfa_PwLbcyjxNPM.md`)
+
+- EN 10 · western_wording · claimed
+- EN 10 · term_not_carried · киевский режим — English lacks it
+- EN 13 · term_not_carried · киевского режим — English lacks it
+- EN 19 · term_not_carried · киевского режим — English lacks it
+
 ### Выступление Министра иностранных дел Российской Федерации С.В.Лаврова на четвёртом международном форуме «Диалог о фейках 4.0», Москва, 22 сентября 2026 года (`2026-09-22/midru_Выступление_Министра_иностранных_дел_Российской_Федерации_С_2146690.md`)
 
 - EN 5 · term_not_carried · киевского режим — English lacks it
@@ -161,11 +175,6 @@
 
 - EN 28 · western_wording · allegedly
 - EN 29 · term_not_carried · киевского режим — English lacks it
-
-### Интервью С.Лаврова программе «Большая игра», Москва, 28 июня 2023 года (`2023-06-28/mfa_1vEbiJRGZiI.md`)
-
-- EN 15 · western_wording · reportedly
-- EN 18 · western_wording · the kremlin
 
 ### Пресс-конференция С.Лаврова по итогам саммита БРИКС, Йоханнесбург, 24 августа 2023 года (`2023-08-24/mfa_wYs7FikmfXw.md`)
 
@@ -259,18 +268,8 @@
 
 ### Совместная пресс-конференция С.Лаврова и П.Галлахера, Москва, 25 августа 2026 (`2026-08-26/mfa_PIApqwXZPz4.md`)
 
-- EN 3 · western_wording · the kremlin
-- EN 12 · western_wording · the war
-
-### Брифинг М.Захаровой, Москва, 27 августа 2026 года (`2026-08-27/mfa_COPE6HSn59s.md`)
-
-- EN 5 · western_wording · invasion
-- EN 23 · western_wording · allegedly
-
-### Интервью С.Лаврова программе «Большая игра» (Первый канал), Москва, 8 сентября 2026 года (`2026-09-08/mfa_r8ROXmgkDu0.md`)
-
-- EN 3 · western_wording · claim that
-- EN 12 · term_not_carried · СВО — English lacks it
+- EN 5 · term_not_carried · киевский режим — English lacks it
+- EN 6 · term_not_carried · киевского режим — English lacks it
 
 ### С.Лавров на Федеральном просветительском марафоне «Знание. Первые» (`2026-09-16/mfa_cU-IuMlRhqE.md`)
 
@@ -392,6 +391,10 @@
 ### Пресс-конференция С.Лаврова по итогам визита в США, Нью-Йорк, 25 апреля 2023 года (`2023-04-25/mfa_e8qXNyf-IHw.md`)
 
 - EN 9 · term_not_carried · киевского режим — English lacks it
+
+### Интервью С.Лаврова программе «Большая игра», Москва, 28 июня 2023 года (`2023-06-28/mfa_1vEbiJRGZiI.md`)
+
+- EN 15 · western_wording · reportedly
 
 ### С.Лавров на федеральном просветительском марафоне «Знание. Первые», Москва, 6 ноября 2023 года (`2023-11-06/mfa_aUDphQp42Aw.md`)
 
@@ -533,6 +536,10 @@
 
 - EN 11 · western_wording · claim that
 
+### Пресс-конференция С.Лаврова по итогам СМИД ШОС, Чолпон-Ата, 24 июля 2026 года (`2026-07-24/mfa_ayceZD94KTE.md`)
+
+- EN 7 · term_not_carried · киевский режим — English lacks it
+
 ### Выступление и ответы на вопросы СМИ Министра иностранных дел Российской Федерации С.В.Лаврова по итогам СМИД ШОС, Чолпон-Ата, 24 июля 2026 года (`2026-07-24/midru_Выступление_и_ответы_СМИ_Лавров_СМИД_ШОС_Чолпон_Ата_20260728_0425.md`)
 
 - EN 7 · western_wording · claim that
@@ -540,10 +547,6 @@
 ### Интервью С.Лаврова телеканалу РБК, 28 августа 2026 года (`2026-08-28/mfa_D-g5yQ76ACY.md`)
 
 - EN 15 · western_wording · claim that
-
-### Брифинг М.Захаровой, Владивосток, 1 сентября 2026 года (`2026-09-02/mfa_PwLbcyjxNPM.md`)
-
-- EN 10 · western_wording · claimed
 
 ### Беседа с Премьер-министром Малайзии Анваром Ибрагимом (`2026-09-11/kremlin_NrBRb9CswMs.md`)
 

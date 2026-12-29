@@ -1,4 +1,4 @@
-# Quote-pool worklist — generated 2026-12-29
+# Quote-pool worklist — generated 2026-12-30
 
 10 digests flagged, 10 flags total: gloss_reused 8, quote_gloss_drift 2.
 
