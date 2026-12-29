@@ -191,6 +191,28 @@ def fix_en(text: str) -> str:
     return out
 
 
+_SMO_CAP = re.compile(r"\bSpecial military operation\b")
+
+
+def fix_en_heading(title: str) -> str:
+    """fix_en() for a theme heading, plus the house rule on the operation term.
+
+    Headings are title-cased, so a model regularly writes "Special military
+    operation" mid-heading ("Diplomacy Reoriented; Special military operation
+    as MFA Task") while the rest of the site keeps the canonical lower-case
+    form.  The capital is kept only when the term opens the heading.
+    """
+    out = fix_en(title)
+
+    def _repl(m: re.Match[str]) -> str:
+        before = out[:m.start()].strip()
+        if not before or re.fullmatch(r"\d+\.", before):
+            return m.group(0)
+        return SMO
+
+    return _SMO_CAP.sub(_repl, out)
+
+
 def fix_en_changes(text: str) -> list[tuple[str, str]]:
     """(before, after) for every replacement in *text* — for repair reports."""
     if not text:
