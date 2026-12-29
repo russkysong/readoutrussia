@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> None:
     template = (ROOT / "templates/index.html").read_text(encoding="utf-8")
     failures = []
-    # One merged "Digests" tab links to /. /youtube/ and /articles/
+    # One merged "Digests" tab links to / (owner, 2026-11-24). /youtube/ and /articles/
     # are no longer linked but still served for old links, so they must stay directories.
     if 'href="/">Digests</a>' not in template:
         failures.append("template Digests tab link / missing")

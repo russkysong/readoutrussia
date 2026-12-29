@@ -1,28 +1,29 @@
 <!doctype html>
-<html lang="ru" class="transcript-html">
+<html lang="en" class="transcript-html">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ title }} — Transcript</title>
+{% with social_title = title ~ ' — Transcript', social_type = 'article' %}{% include '_social.html' %}{% endwith %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/readout.css">
+<link rel="stylesheet" href="/static/css/broadsheet.css">
+<meta name="google-site-verification" content="sLnJFJWsGQRFR6Nopx1Qdkc7K1fflX_CfF9jTATCfhA" />
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "a2b807a16ea14fe6916c37a0da919690"}'></script><!-- End Cloudflare Web Analytics -->
 </head>
-<body class="transcript-page">
-{% include "_bar.html" %}
+<body class="transcript-page page">
+{% set section = 'summaries' %}{% include "_masthead.html" %}
+<main id="main" tabindex="-1">
 <article class="transcript transcript-bilingual">
   <header class="transcript-head">
-    <h1 class="transcript-title">{{ title }}</h1>
-    <div class="transcript-meta">
-      {% if digest_id %}
-      <a href="/?d={{ digest_id }}">Summary</a>
-      {% endif %}
-      {% if date %}<span>{{ date|day }}</span>{% endif %}
-      {% if source %}
-      <a href="{{ source }}" target="_blank" rel="noopener">Source</a>
-      {% endif %}
-    </div>
+    <h1 class="transcript-title"{% if title is cyrillic %} lang="ru"{% endif %}>{{ title }}</h1>
+    <dl class="digest-meta transcript-meta">
+      {% if digest_id %}<div class="meta-slot"><dt class="visually-hidden">Summary</dt><dd><a href="/?d={{ digest_id }}">Summary</a></dd></div>{% endif %}
+      {% if date %}<div class="meta-slot"><dt class="visually-hidden">Date</dt><dd><time datetime="{{ date }}">{{ date|day }}</time></dd></div>{% endif %}
+      {% if source %}<div class="meta-slot meta-src"><dt>Source</dt><dd><a href="{{ source }}" target="_blank" rel="noopener">{{ source|domain }}</a></dd></div>{% endif %}
+    </dl>
     {% if en_mode == 'house_translation' %}
     <p class="transcript-note">English includes house translations where present; theme summaries mark topic starts.</p>
     {% elif en_mode == 'unaligned_companion' %}
@@ -88,6 +89,7 @@
   </table>
 </article>
 {% include '_footer.html' %}
+</main>
 <script>
 function toggleThemeToc(btn) {
   const nav = btn.closest('.theme-toc');

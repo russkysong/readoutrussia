@@ -9,11 +9,11 @@ which 429s; raw `id_` snapshot served gzip so `curl --compressed`; `WebFetch` is
 domain-blocked from web.archive.org). Codified here so it isn't re-derived each time.
 
 Usage (from repo root, on miniconda3 python which has bs4):
-  python3 scripts/fetch/fetch_kremlin_via_wayback.py 79260                     # print latest transcript
-  python3 scripts/fetch/fetch_kremlin_via_wayback.py http://kremlin.ru/events/president/news/80065
-  python3 scripts/fetch/fetch_kremlin_via_wayback.py 80065 --save /tmp/cambodia.txt
-  python3 scripts/fetch/fetch_kremlin_via_wayback.py 80065 --list              # show captures only
-  python3 scripts/fetch/fetch_kremlin_via_wayback.py http://kremlin.ru/acts/news --since 20260601
+  python3 scripts/fetch_kremlin_via_wayback.py 79260                     # print latest transcript
+  python3 scripts/fetch_kremlin_via_wayback.py http://kremlin.ru/events/president/news/80065
+  python3 scripts/fetch_kremlin_via_wayback.py 80065 --save /tmp/cambodia.txt
+  python3 scripts/fetch_kremlin_via_wayback.py 80065 --list              # show captures only
+  python3 scripts/fetch_kremlin_via_wayback.py http://kremlin.ru/acts/news --since 20260601
 """
 from __future__ import annotations
 

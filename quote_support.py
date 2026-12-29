@@ -3,7 +3,7 @@
 A quote is supported when verify_quotes finds it whole in the source. Captions and ASR also
 misspell words («равийского») and keep fillers, so for those tiers only, a quote that differs
 from the source by such noise is supported too. Dropped or added words, numbers and negations
-never pass. Used by scripts/repair/drop_unsupported_quotes.py.
+never pass. Shared by the cleanup script and the freeze.py gate.
 """
 from __future__ import annotations
 

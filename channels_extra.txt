@@ -1,18 +1,53 @@
-# More YouTube channels, added to the default channels.txt run.
+# Off-channel YouTube IDs (RD-2026-10-03-offchannel-briefings).
 # Format: <channel_id> <slug>
-# Only talks by Putin, Lavrov and the other tracked speakers that pass the length floor are
-# kept from these channels. Comment out a line with # to disable it.
-# To find a channel id: yt-dlp --print "%(channel_id)s %(channel)s" --playlist-end 1 <url>
-
-# United Nations, @unitednations
+# Merged into the default channels.txt discover run. Not merged into
+# channels_putin.txt. MFA and Kremlin ids are not set here.
+# RSS: https://www.youtube.com/feeds/videos.xml?channel_id=<channel_id>
+#
+# Enabled after a checked channel id (2026-10-03):
+# United Nations English — @unitednations
 UC5O114-PQNYkurlTg6hekZw un
-# UN News in Russian (Служба новостей ООН)
+# Служба новостей ООН
 UCO1Sb-zzUPe4RGOT_3NIJyQ un_ru
-# St. Petersburg International Economic Forum, @SPIEF
+
+# --- NEXT ENABLE (needs owner pick + checked channel id) ---
+# Do not uncomment until a real ID is named from a checked source and verified
+# with: yt-dlp --print "%(channel_id)s %(channel)s" --playlist-end 1 <url>
+#
+# Priority candidates for long Putin/Lavrov briefings (outside MFA+Kremlin):
+# 1) SPIEF / ПМЭФ official YouTube — often posts plenary/Lavrov panels ≥15m
+#    Enabled 2026-10-05 owner stamp. Verified: yt-dlp --playlist-end 1
+#    https://www.youtube.com/@SPIEF → UCnVaMIzy4YxhWeUAQ2hGiyg SPIEF
 UCnVaMIzy4YxhWeUAQ2hGiyg spief
-# Government of Russia, @pravitelstvorf
+# 2026-10-11 Readout channel expansion (official Russian government bodies).
+# Verified with: yt-dlp --print "%(channel_id)s %(channel)s" --playlist-end 1 <url>
+# Same off-channel floor applies: only Putin/Lavrov items >=15m pass.
+# Government of Russia, https://www.youtube.com/@pravitelstvorf (RKN-registered, active)
 UCYU2x_Ou168vbWcgH0c8t-g government
-# Bank of Russia
+# Bank of Russia, linked from cbr.ru as youtube.com/user/BankofRussia (RKN-registered)
 UC9uayMAC_wWlEh96vCKq1Jw cbr
-# Komsomolskaya Pravda, @kpru
+# 2026-12-13 owner pick (more sources for long Putin/Lavrov talks). Verified active via RSS
+# (newest 2026-12-12); it live-streamed «Итоги года с Владимиром Путиным» 2026.
+# Komsomolskaya Pravda, https://www.youtube.com/@kpru
 UCSK57JMV0OJL1C7V-YOEVkQ kp
+# Checked 2026-12-13 and NOT enabled: @roscongress (feed empty), Первый канал news
+# UC8alq_I2VksvBCfTwkQIFYQ (last upload 2022-03-28), @vestiru (2007), @rianovosti and
+# @tass (unrelated channels), RT / Россия 24 / ТАСС / РИА (no active YouTube channel found).
+# Not enabled: Federation Council (YouTube blocked Oct 2022), Duma TV (blocked Apr 2022),
+# UCQGqX5Ndpm4snE0NTjyOJnA is MoD (not MinEc) and dormant since 2022-04-30,
+# @mod_russia dormant since 2025-12-11 and not linked from an official site,
+# MinFin and MinEc publish on RuTube/VK/Telegram only (no YouTube found).
+# 2) Mid-adjacent mirrors already hosting MFA video (only if not duplicate of mfa slug)
+#    <id> mid_video   # only after confirming distinct from UCrVo0BXjIUlZ-YylYF8oNxg
+# 3) ТАСС / РИА / Первый / РБК / Россия 24 — news hosts; high short-clip noise;
+#    only useful if floor keeps ≥15m Putin/Lavrov briefings. IDs not enabled.
+#    <id> tass
+#    <id> ria
+#    <id> ch1
+#    <id> rbc
+#    <id> rossiya24
+#
+# Valdai Discussion Club: official YouTube blocked Mar 2022 (valdaiclub.com notice).
+# Valdai plenaries with Putin usually appear on the Kremlin channel already —
+# do not add a dead Valdai YouTube id. RuTube is out of scope for discover.py today.
+# <id> valdai   # DO NOT ENABLE — YT account suspended

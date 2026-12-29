@@ -1,6 +1,7 @@
 """One validation contract for bilingual digests, shared by every write path.
 
-Used by analyzer.analyze_transcript for normal and long transcripts.
+Used by analyzer.analyze_transcript (normal + long-transcript generation) and
+scripts/bilingual_audit.py (archive audit).
 
 Severities:
   block  — the digest must not be accepted / published as-is

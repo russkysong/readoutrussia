@@ -1,0 +1,21 @@
+{# Broadsheet masthead, shared by every page. `section` marks the current nav item;
+   `title_lang_toggle` (home page only) adds the desktop search slot and EN / RU for list titles. #}
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="masthead">
+  <a class="wordmark" href="/"{% if title_lang_toggle %} onclick="return goHome(event)"{% endif %}>readoutrussia</a>
+  <nav class="site-nav" id="site-menu" aria-label="Sections">
+    <a href="/"{% if section == 'summaries' %} aria-current="{{ 'page' if request.path == '/' else 'true' }}"{% endif %}>Summaries</a>
+    <a href="/topics/"{% if section == 'topics' %} aria-current="{{ 'page' if request.path == '/topics/' else 'true' }}"{% endif %}>Topics</a>
+    <a href="/topics/#hub-relations">Countries and blocs</a>
+    <a href="#about">About</a>
+  </nav>
+  {% if title_lang_toggle %}
+  <div class="masthead-search" id="masthead-search"></div>
+  <div class="lang-toggle" role="group" aria-label="Title language">
+    <button type="button" class="lt" data-lang="en" aria-pressed="true" onclick="setTitleLang('en')">EN</button>
+    <button type="button" class="lt" data-lang="ru" aria-pressed="false" onclick="setTitleLang('ru')">RU</button>
+  </div>
+  {% endif %}
+  <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-menu"
+          onclick="var o=this.getAttribute('aria-expanded')!=='true';this.setAttribute('aria-expanded',String(o));document.getElementById('site-menu').classList.toggle('is-open',o)">Menu</button>
+</header>

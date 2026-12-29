@@ -9,6 +9,7 @@ Used only by /t/<id> — does not alter digest parsing.
 from __future__ import annotations
 
 import re
+import time
 import json
 import hashlib
 from pathlib import Path
@@ -110,9 +111,25 @@ def backfill_path_for(source: str = "", rel: str = "") -> Path | None:
 WHISPER_DIR = Path(__file__).parent / ".cache_whisper"
 GIGAAM_DIR = WHISPER_DIR / "gigaam"
 GIGAAM_CHECK_DIR = WHISPER_DIR / "gigaam_check"  # for auditing quotes only, never a source
+SPEECH_SKIPPED = Path(__file__).parent / "output" / "speech_skipped.tsv"
+
+
+def speech_tier(path: Path) -> str:
+    """Tier of a transcript directly in WHISPER_DIR: its .json names the engine; older ones are Whisper's."""
+    meta = path.with_suffix(".json")
+    engine = json.loads(meta.read_text(encoding="utf-8")).get("engine") if meta.is_file() else None
+    return "gigaam_asr" if engine == "gigaam" else "whisper_asr"
+
+
+def log_skipped_speech(key: str, source: str, why: str) -> None:
+    """List a recording that got no usable transcript, for the owner to look through."""
+    SPEECH_SKIPPED.parent.mkdir(parents=True, exist_ok=True)
+    with SPEECH_SKIPPED.open("a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M')}\t{key}\t{source}\t{why}\n")
+
 
 # Screen version recorded in each Whisper .json, so later readers know which checks ran.
-# 2: filler and repetition checks restored; videos without usable captions are
+# 2 (2026-12-13): filler and repetition checks restored; videos without usable captions are
 # screened on their own signals instead of failing for lack of captions.
 WHISPER_CHECK_VERSION = 2
 
@@ -149,7 +166,7 @@ def mark_whisper_filler(text: str) -> tuple[str, list[str], list[str]]:
 def whisper_repeated_share(text: str, n: int = 8) -> float:
     """Share of n-word windows that occur more than once: the decoder-loop signal.
 
-    Measured: looping Whisper output 0.38-0.71; good output 0.00-0.09;
+    Measured 2026-12-13: looping Whisper output 0.38-0.71; good output 0.00-0.09;
     clean captions of 4-hour broadcasts 0.000.
     """
     from collections import Counter
@@ -169,7 +186,8 @@ def source_candidates(source: str = "", rel: str = "") -> list[tuple[str, Path]]
                                (live vs Wayback fetch route is not recorded)
       auto_captions          — YouTube auto-caption text (a .ru.vtt sibling exists)
       uploaded_captions      — captions uploaded by the channel (unverified, like auto)
-      whisper_asr            — local Whisper transcription
+      whisper_asr            — local Whisper transcription (none made since 2026-12-28);
+                               the same place holds newer GigaAM text, labelled gigaam_asr
       cached_text_unlabelled — cached text whose origin is not recorded
     """
     out: list[tuple[str, Path]] = []
@@ -187,7 +205,8 @@ def source_candidates(source: str = "", rel: str = "") -> list[tuple[str, Path]]
         if label.is_file():
             tier = json.loads(label.read_text(encoding="utf-8")).get("source_tier") or tier
         out.append((tier, BACKFILL_DIR / f"{vid}.txt"))
-        out.append(("whisper_asr", WHISPER_DIR / f"{vid}.txt"))
+        speech = WHISPER_DIR / f"{vid}.txt"
+        out.append((speech_tier(speech), speech))
     if mid:
         out.append(("cached_text_unlabelled", BACKFILL_DIR / f"mid_{mid}.txt"))
     return [(tier, p) for tier, p in out if p.is_file()]

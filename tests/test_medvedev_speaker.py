@@ -1,4 +1,4 @@
-"""Medvedev is a tracked speaker: only when he is the one talking."""
+"""Medvedev is a tracked speaker (owner, 2026-12-13): only when he is the one talking."""
 import pytest
 
 from analyzer import detect_category

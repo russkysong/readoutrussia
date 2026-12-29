@@ -12,6 +12,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from digest_pipeline import PIPELINE_VERSION, build_digest
+from transcript_view import log_skipped_speech, speech_tier
 from verify_quotes import SourceText
 
 DEFAULT_STATE_PATH = "state.json"
@@ -23,15 +24,16 @@ _YTDLP_META_TIMEOUT = 120        # metadata / caption listing (quick network cal
 _YTDLP_SUBS_TIMEOUT = 300        # subtitle download
 _YTDLP_DOWNLOAD_TIMEOUT = 3600   # full audio download (may be multi-hour source)
 _FFPROBE_TIMEOUT = 120           # container/duration probe (fast, local)
-_FFMPEG_TIMEOUT = 900            # per decoding-window extraction (local transcode)
 
 # transcript_status of text that is only YouTube captions (auto or uploaded), checked by nobody.
 UNVERIFIED_CAPTIONS = "unverified_captions"
 
 _WHISPER_CACHE_DIR = Path(".cache_whisper")
 _WHISPER_REVIEW_DIR = Path("output") / "whisper_review"  # failed the screen; not a transcript
-_WINDOW_STEP = 20 * 60      # seconds between decoding-window starts
-_WINDOW_OVERLAP = 60        # shared by neighbours; longer than any Whisper segment (30 s)
+_SPEECH_LANGUAGES = ["en", "ru"]  # GigaAM v4 writes both, so a mixed recording is not held for its English
+_GIGAAM_PYTHON = Path(__file__).parent / ".venv-gigaam" / "bin" / "python"
+_GIGAAM_SCRIPT = Path(__file__).parent / "scripts" / "fetch" / "gigaam_transcribe.py"
+_SPEECH_TIMEOUT = 45 * 60
 _MIN_AUDIO_SHARE = 0.9      # downloaded audio / published duration
 _MIN_TRANSCRIPT_CHARS = 300
 _MIN_CYRILLIC_SHARE_MIXED = 0.5  # a non-Russian window was detected: still mostly Russian
@@ -177,11 +179,11 @@ _SKIP_KEYWORDS = [
 # removed above). INTENTIONALLY EMPTY: bilateral meeting openers ("Беседа с…",
 # "Встреча с…") are diplomatic signaling worth keeping — filter at view-time in the
 # dashboard rather than discarding at ingest. Add a keyword here (e.g. "беседа с")
-# to start dropping bilateral meetings. (Off by default.)
+# to start dropping bilateral meetings. (ponytail: reversible scope knob, off by default)
 _KREMLIN_MEETING_SKIP: list[str] = []
 
 
-# Medvedev is tracked as a speaker. Only forms where he is the one
+# Medvedev is tracked as a speaker (owner, 2026-12-13). Only forms where he is the one
 # talking: «Дмитрий Медведев …», «Интервью Дмитрия Медведева», «Д.Медведев». «Встреча с
 # Медведевым» / «Медведеву» is someone else meeting or addressing him, so not his talk.
 _MEDVEDEV_SPEAKS = re.compile(
@@ -258,7 +260,7 @@ def detect_category(title: str, url: str = "", channel_slug: str = "") -> str:
         if is_interview: return "medvedev_interview"
         return "medvedev_briefing"
     if is_putin:
-        # Direct Line / «Итоги года» is its own category
+        # Direct Line / «Итоги года» is its own category (owner, 2026-12-13)
         if any(x in t for x in ["прямая линия", "direct line", "итоги года с владимиром путиным"]):
             return "putin_direct_line"
         if is_qa:        return "putin_qa"
@@ -540,7 +542,7 @@ def detect_format(
 
     Meeting only when a foreign counterpart is resolvable (or clear joint presser).
     Domestic 'meeting with graduates' → briefing.
-    Direct Line / «Итоги года» (a 4-hour live Q&A) is its own format, not Q&A.
+    Direct Line / «Итоги года» (a 4-hour live Q&A) is its own format, not Q&A (owner, 2026-12-13).
     """
     t = f"{title} {display_title}".lower()
     cat = (category or "").lower()
@@ -557,7 +559,7 @@ def detect_format(
     if any(x in t for x in _FORMAT_QA):
         return "qa"
 
-    # Every press conference is a Q&A, except a joint presser with a
+    # Every press conference is a Q&A (owner, 2026-11-24), except a joint presser with a
     # resolvable foreign counterpart, which stays Meeting. Checked before the domestic
     # filter, whose "по итогам 2" marker otherwise turned "Пресс-конференция С.Лаврова
     # по итогам 21-го саммита …" into a briefing.
@@ -672,7 +674,7 @@ def inject_theme_keywords(content: str, keywords: list[str]) -> tuple[str, list[
 
 
 def _translate_title(title: str) -> str:
-    """Titles are not machine-translated.
+    """No digest model is configured, so titles are not machine-translated.
     Returns "" (frontmatter then omits title_en). Never blocks a save."""
     return ""
 
@@ -730,7 +732,7 @@ def get_transcript_text_from_url(url: str) -> dict:
         from invisible_playwright import InvisiblePlaywright
     except ImportError:
         print("❌ invisible_playwright not installed.")
-        print("   Run: pip install -r requirements-browser.txt")
+        print("   Run: pip install git+https://github.com/feder-cr/invisible_playwright.git")
         print("   Then: python -m invisible_playwright fetch")
         sys.exit(1)
 
@@ -762,8 +764,8 @@ def get_transcript_text_from_url(url: str) -> dict:
         mp4_url = _extract_midru_video_url(soup)
         if mp4_url:
             print(f"⚠️  Page text too short — found mid.ru video: {mp4_url[:80]}")
-            text = _midru_video_transcribe(mp4_url, cache_key=url)
-            return {"title": title, "date": date, "text": text, "url": url, "source_tier": "whisper_asr"}
+            text, tier = _midru_video_transcribe(mp4_url, cache_key=url)
+            return {"title": title, "date": date, "text": text, "url": url, "source_tier": tier}
         print("⚠️  Could not extract enough text from the URL.")
         sys.exit(1)
 
@@ -794,14 +796,15 @@ def _extract_midru_video_url(soup: BeautifulSoup) -> str | None:
     return None
 
 
-def _midru_video_transcribe(mp4_url: str, cache_key: str) -> str:
-    """Download a mid.ru MP4 and transcribe it with Whisper (screened, see _transcribe_media)."""
+def _midru_video_transcribe(mp4_url: str, cache_key: str) -> tuple[str, str]:
+    """(text, source tier). Download a mid.ru MP4 and transcribe it (screened, see _transcribe_media)."""
     import hashlib
-    safe_key = hashlib.md5(cache_key.encode()).hexdigest()
-    return _transcribe_media(
-        mp4_url, f"midru_{safe_key}",
+    key = f"midru_{hashlib.md5(cache_key.encode()).hexdigest()}"
+    text = _transcribe_media(
+        mp4_url, key,
         download_args=("--add-header", "Referer:https://mid.ru/", "--no-warnings"),
     )
+    return text, speech_tier(_WHISPER_CACHE_DIR / f"{key}.txt")
 
 
 def get_transcript_text_from_html_file(path: str, url_hint: str | None = None) -> dict:
@@ -910,9 +913,9 @@ def get_transcript_text_from_youtube(url: str) -> dict:
                 "source_tier": "auto_captions" if auto else "uploaded_captions",
                 "transcript_status": UNVERIFIED_CAPTIONS,
             }
-        print("⚠️  Subtitle text too short — falling back to Whisper transcription.")
+        print("⚠️  Subtitle text too short — transcribing the audio.")
     else:
-        print("⚠️  No Russian captions found — falling back to Whisper transcription.")
+        print("⚠️  No Russian captions found — transcribing the audio.")
 
     text = _whisper_transcribe(url=url, vid=vid, expected_seconds=float(meta.get("duration") or 0))
     return {
@@ -921,12 +924,12 @@ def get_transcript_text_from_youtube(url: str) -> dict:
         "text": text,
         "url": url,
         "duration": meta.get("duration_string") or "",
-        "source_tier": "whisper_asr",
+        "source_tier": speech_tier(_WHISPER_CACHE_DIR / f"{vid}.txt"),
     }
 
 
 def _whisper_transcribe(url: str, vid: str, expected_seconds: float = 0.0) -> str:
-    """Transcribe a YouTube video with Whisper (screened, see _transcribe_media)."""
+    """Transcribe a YouTube video (screened, see _transcribe_media)."""
     return _transcribe_media(url, vid, expected_seconds=expected_seconds)
 
 
@@ -1003,9 +1006,9 @@ def _cached_whisper_text(cache_file: Path, expected_seconds: float) -> str | Non
         check = _screen_whisper(text, None, expected_seconds, ["ru"])
         usable, why = check["passed"], "; ".join(check["failures"])
     if usable:
-        print(f"   📂 Using cached Whisper transcript ({cache_file})")
+        print(f"   📂 Using cached transcript ({cache_file})")
         return text
-    print(f"   ⚠️  Ignoring cached Whisper transcript ({cache_file}): {why}")
+    print(f"   ⚠️  Ignoring cached transcript ({cache_file}): {why}")
     return None
 
 
@@ -1019,74 +1022,6 @@ def _write_whisper_result(out_dir: Path, key: str, text: str, segments: list[dic
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, dest)
     return dest
-
-
-def _window_starts(duration: float) -> list[int]:
-    """Start of each decoding window; neighbours share _WINDOW_OVERLAP seconds."""
-    starts = [0]
-    while starts[-1] + _WINDOW_STEP + _WINDOW_OVERLAP < duration:
-        starts.append(starts[-1] + _WINDOW_STEP)
-    return starts
-
-
-def _extract_window(media_path: str, start: int, dest: str, label: str) -> None:
-    """Cut one decoding window to 16 kHz mono WAV; raise if ffmpeg fails or writes no audio."""
-    try:
-        subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-i", media_path,
-             "-ss", str(start), "-t", str(_WINDOW_STEP + _WINDOW_OVERLAP),
-             "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", dest],
-            check=True, capture_output=True, timeout=_FFMPEG_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"ffmpeg timed out after {_FFMPEG_TIMEOUT}s on {label}") from e
-    except subprocess.CalledProcessError as e:
-        detail = (e.stderr or b"").decode("utf-8", "replace").strip()[-300:]
-        raise RuntimeError(f"ffmpeg failed (rc={e.returncode}) on {label}: {detail}") from e
-    if not os.path.exists(dest) or os.path.getsize(dest) < 1000:  # a bare WAV header is under 100 bytes
-        raise RuntimeError(f"ffmpeg wrote no audio on {label}")
-
-
-def _drop_repeated_prefix(previous: str, text: str) -> str:
-    """Remove from the start of ``text`` the words that already end ``previous``."""
-    def norm(word: str) -> str:
-        return re.sub(r"\W", "", word.lower().replace("ё", "е"))
-
-    tail = [n for w in previous.split() if (n := norm(w))]
-    tokens = text.split()
-    spoken = [i for i, w in enumerate(tokens) if norm(w)]
-    head = [norm(tokens[i]) for i in spoken]
-    for k in range(min(len(tail), len(head)), 0, -1):
-        same = sum(a == b for a, b in zip(tail[-k:], head[:k]))
-        # The two decodes may differ in a word; allow that only on longer matches.
-        if same == k or (k >= 5 and same >= 0.8 * k):
-            return " ".join(tokens[spoken[k - 1] + 1:])
-    return " ".join(tokens)
-
-
-def _merge_window(merged: list[dict], new: list[dict], window_start: float, previous_end: float) -> None:
-    """Append a window's segments to ``merged`` in place, without repeating the shared stretch.
-
-    The later window decodes the second half of the overlap with full context, so it wins
-    there if it has speech there. A segment crossing the join loses only words already
-    present; when the two decodes disagree the words are kept twice rather than lost.
-    """
-    if not new:
-        return
-    middle = (window_start + previous_end) / 2
-    while merged and merged[-1]["start"] >= new[0]["start"] - 1 and (
-            merged[-1]["start"] >= middle or merged[-1]["end"] >= previous_end - 0.5):
-        merged.pop()
-    join = merged[-1]["end"] if merged else float("-inf")
-    for seg in new:
-        if seg["end"] <= join + 0.3:
-            continue
-        if seg["start"] < join - 0.3:
-            text = _drop_repeated_prefix(" ".join(s["text"] for s in merged[-8:]), seg["text"])
-            if not text:
-                continue
-            seg = {**seg, "start": join, "text": text}
-        merged.append(seg)
 
 
 def _segments_to_text(segments: list[dict]) -> str:
@@ -1104,38 +1039,28 @@ def _segments_to_text(segments: list[dict]) -> str:
     return "\n\n".join(paragraphs)
 
 
-def _decode_windows(media_path: str, duration: float, model, tmpdir: str) -> tuple[list[dict], list[str]]:
-    """Decode overlapping windows; return (segments timed from the recording start, languages)."""
-    merged: list[dict] = []
-    languages: set[str] = set()
-    starts = _window_starts(duration)
-    for i, start in enumerate(starts):
-        label = f"window {i + 1}/{len(starts)}"
-        wav = os.path.join(tmpdir, f"window_{i:03d}.wav")
-        _extract_window(media_path, start, wav, label)
-        print(f"   🔤 {label}…", end="\r", flush=True)
-        # multilingual: the language is detected again through the window, so a foreign question
-        # neither becomes invented Russian nor sets the language of the answer (faster-whisper >= 1.1).
-        segs, info = model.transcribe(wav, language=None, multilingual=True, beam_size=5,
-                                      condition_on_previous_text=False)
-        new = [{
-            "start": round(start + s.start, 2), "end": round(start + s.end, 2), "text": s.text.strip(),
-            **{k: getattr(s, k, None) for k in ("avg_logprob", "no_speech_prob", "compression_ratio")},
-        } for s in segs if s.text.strip()]
-        if new:  # the language guessed for a silent window means nothing
-            languages.add(info.language)
-        _merge_window(merged, new, start, start + _WINDOW_OVERLAP)
-        os.remove(wav)
-    print()  # newline after \r progress
-    return merged, sorted(languages)
+def _decode_speech(media_path: str, tmpdir: str) -> list[dict]:
+    """Segments of a recording from GigaAM v4, which runs in its own environment."""
+    if not _GIGAAM_PYTHON.exists():
+        raise RuntimeError(f"GigaAM is not set up: {_GIGAAM_PYTHON} is missing")
+    out = Path(tmpdir) / "segments.json"
+    try:
+        subprocess.run([str(_GIGAAM_PYTHON), str(_GIGAAM_SCRIPT), "--file", media_path, "--out", str(out)],
+                       check=True, capture_output=True, text=True, timeout=_SPEECH_TIMEOUT)
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError(f"GigaAM timed out after {_SPEECH_TIMEOUT}s") from e
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(f"GigaAM failed (rc={e.returncode}): {(e.stderr or '').strip()[-300:]}") from e
+    return [s for s in json.loads(out.read_text(encoding="utf-8")) if s["text"].strip()]
 
 
 def _transcribe_media(media_url: str, key: str, *, download_args: tuple[str, ...] = (),
                       expected_seconds: float = 0.0) -> str:
-    """Download audio, transcribe it with faster-whisper, screen it, and cache it if it passed.
+    """Download audio, transcribe it with GigaAM, screen it, and cache it if it passed.
 
     Output that fails the screen goes to output/whisper_review/ and raises: it is never
     cached as a transcript, and the video is not decoded again until that file is removed.
+    It is also listed in output/speech_skipped.tsv.
     ``expected_seconds`` is the video's published duration, when known.
     """
     import tempfile
@@ -1145,7 +1070,7 @@ def _transcribe_media(media_url: str, key: str, *, download_args: tuple[str, ...
         return cached
     held = _WHISPER_REVIEW_DIR / f"{key}.txt"
     if held.exists():
-        raise RuntimeError(f"Whisper output failed the screen earlier; review {held} or delete it to retry")
+        raise RuntimeError(f"transcript failed the screen earlier; review {held} or delete it to retry")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         audio_path = os.path.join(tmpdir, "audio.m4a")
@@ -1171,23 +1096,20 @@ def _transcribe_media(media_url: str, key: str, *, download_args: tuple[str, ...
         if duration < _MIN_AUDIO_SHARE * expected_seconds:
             raise RuntimeError(f"downloaded audio is incomplete: {duration:.0f}s of {expected_seconds:.0f}s")
 
-        model_size = "large-v3" if duration >= 30 * 60 else "medium"
-        print(f"   🎙️  Whisper [{model_size}]: {duration/60:.1f} min → {len(_window_starts(duration))} window(s)")
-
-        from faster_whisper import WhisperModel
-        model = WhisperModel(model_size, device="cpu", compute_type="int8")
-        segments, languages = _decode_windows(audio_path, duration, model, tmpdir)
+        print(f"   🎙️  GigaAM: {duration / 60:.1f} min")
+        segments = _decode_speech(audio_path, tmpdir)
 
     text = _segments_to_text(segments)
-    check = _screen_whisper(text, segments, duration, languages)
-    meta = {"engine": "faster-whisper", "model": model_size, "language": "auto",
-            "detected_languages": languages, "condition_on_previous_text": False,
+    check = _screen_whisper(text, segments, duration, _SPEECH_LANGUAGES)
+    meta = {"engine": "gigaam", "model": "ai-sage/GigaAM-v4 rnnt",
             "audio_seconds": round(duration), "created": time.strftime("%Y-%m-%d %H:%M:%S"), **check}
     if not check["passed"]:
         held = _write_whisper_result(_WHISPER_REVIEW_DIR, key, text, segments, meta)
-        raise RuntimeError(f"Whisper output failed the screen ({'; '.join(check['failures'])}); see {held}")
+        why = "; ".join(check["failures"])
+        log_skipped_speech(key, media_url, why)
+        raise RuntimeError(f"transcript failed the screen ({why}); see {held}")
     dest = _write_whisper_result(_WHISPER_CACHE_DIR, key, text, segments, meta)
-    print(f"   ✅ Whisper done — {len(text):,} chars cached to {dest}")
+    print(f"   ✅ Transcribed — {len(text):,} chars cached to {dest}")
     return text
 
 
@@ -1321,29 +1243,24 @@ _CHUNK_OVERLAP = 8_000   # overlap so nothing falls through section boundaries
 
 
 class DigestEngineUnavailable(RuntimeError):
-    """Raised when a digest is requested but READOUT_MODEL is not set."""
+    """Raised when a digest is requested but no digest model is configured."""
 
 
 def analyze_transcript(data: dict, *, max_transcript_chars: int = 40000, call=None) -> str:
     """Russian-first digest through digest_pipeline.build_digest.
 
-    READOUT_MODEL names the Ollama model that writes the digest. Without it this raises
-    DigestEngineUnavailable, and callers skip the item (it is not marked seen, so it is
-    picked up again later). ``call`` is a prompt -> text callable that replaces the local
-    model; the bilingual contract is enforced on its output.
+    No digest model is configured: with ``call=None`` (every current caller) this
+    raises DigestEngineUnavailable, and callers skip the item (it is not marked
+    seen, so it is picked up again once an engine exists). ``call`` is a
+    prompt -> text callable; the bilingual contract is enforced on its output.
 
     ``data["source_tier"]`` names the provenance of ``data["text"]`` (official_text,
     auto_captions, whisper_asr); quotations are verified against exactly that text.
     """
-    chunk_chars, chunk_overlap, finish = _CHUNK_CHARS, _CHUNK_OVERLAP, None
     if call is None:
-        model = os.environ.get("READOUT_MODEL", "").strip()
-        if not model:
-            raise DigestEngineUnavailable("digest step skipped: READOUT_MODEL is not set")
-        import local_model
-        call, finish = local_model.make_call(model), local_model.keep_grounded_keywords
-        chunk_chars, chunk_overlap = local_model.CHUNK_CHARS, local_model.CHUNK_OVERLAP
-        max_transcript_chars = min(max_transcript_chars, 40000)
+        raise DigestEngineUnavailable(
+            "digest step skipped: no digest model configured"
+        )
     full_text = data.get("text") or ""
     speakers = _extract_speakers(full_text)
     speaker_line = ", ".join(speakers) if speakers else "Unknown"
@@ -1361,8 +1278,8 @@ def analyze_transcript(data: dict, *, max_transcript_chars: int = 40000, call=No
 
     chunks = None
     if len(full_text) > max_transcript_chars:
-        step = chunk_chars - chunk_overlap
-        chunks = [full_text[i:i + chunk_chars] for i in range(0, len(full_text), step)]
+        step = _CHUNK_CHARS - _CHUNK_OVERLAP
+        chunks = [full_text[i:i + _CHUNK_CHARS] for i in range(0, len(full_text), step)]
         print(f"   📄 Long transcript ({len(full_text):,} chars) → {len(chunks)} chunks")
 
     print("   Russian analysis, then English translation…")
@@ -1373,7 +1290,7 @@ def analyze_transcript(data: dict, *, max_transcript_chars: int = 40000, call=No
         origin=data.get("url") or "analyzer",
     )
     _write_validation_report(data.get("url") or data.get("title") or "transcript", report)
-    return finish(md) if finish else md
+    return md
 
 
 def _write_validation_report(origin: str, report) -> None:
@@ -1405,13 +1322,9 @@ def save_markdown(result: str, data: dict) -> None:
     elif "kremlin.ru" in url:
         prefix = "kremlin"
     filename = f"{prefix}_{_safe_filename_fragment(data.get('title') or '')}_{timestamp}.md"
-    day = _normalize_date_for_frontmatter(data.get("date") or "")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-        day = datetime.now().strftime("%Y-%m-%d")
-    dest = Path("digests") / day / filename
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(result, encoding="utf-8")
-    print(f"\n✅ Analysis saved to: {dest}")
+    with open(filename, "w", encoding="utf-8") as f:
+        f.write(result)
+    print(f"\n✅ Analysis saved to: {filename}")
 
 
 def _load_state(path: str) -> dict:
@@ -1425,7 +1338,7 @@ def _load_state(path: str) -> dict:
 
 
 def _save_state(path: str, state: dict) -> None:
-    # atomic write (temp + os.replace) so a killed cron can't leave a
+    # ponytail: atomic write (temp + os.replace) so a killed cron can't leave a
     # half-written state.json — that would lose the "seen" set and force a full
     # reprocess on the next run.
     p = Path(path)

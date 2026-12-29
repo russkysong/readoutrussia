@@ -1,6 +1,6 @@
 {# Summary first, transcript second. Inline handlers: fragments arrive via innerHTML, so scripts do not run. #}
 {% if transcript %}
-<div class="readout-tabs" role="tablist" aria-label="Readout view">
+<div class="readout-tabs" role="tablist" aria-label="Summary or full transcript">
   {% for view, label in [('summary', 'Summary'), ('transcript', 'Full transcript')] %}
   <button type="button" class="readout-tab" role="tab" data-tab="{{ view }}"
           aria-selected="{{ 'true' if view == 'summary' else 'false' }}"

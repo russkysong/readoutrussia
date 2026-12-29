@@ -26,6 +26,18 @@ def test_mid_article_id_from_source():
     assert mid_article_id_for_digest("https://www.youtube.com/watch?v=abc", "") is None
 
 
+def test_parse_tucker_dialogue():
+    raw = Path("backfill_transcripts/ncPW2pyOzJU.txt").read_text(encoding="utf-8")
+    parsed = parse_transcript_text(raw)
+    assert parsed["mode"] == "dialogue"
+    assert len(parsed["turns"]) >= 20
+    speakers = {t["speaker"] for t in parsed["turns"]}
+    assert any("Путин" in s for s in speakers)
+    assert any("Карлсон" in s for s in speakers)
+    first = parsed["turns"][0]
+    assert first["speaker"] and first["text"]
+
+
 def test_parse_prose_unlabeled():
     raw = (
         "Уважаемый Владимир Владимирович, добрый день. "
@@ -89,6 +101,7 @@ def test_transcript_marks_missing_translation_and_gloss_rows(tmp_path, monkeypat
     assert "The minister described the talks." in html
 
 
+
 def test_parse_midru_question_with_translation_note():
     raw = (
         "Вопрос (перевод с английского): Добрый день. Я Рик Санчез.\n\n"
@@ -103,6 +116,98 @@ def test_parse_midru_question_with_translation_note():
     assert len(parsed["turns"]) >= 6
     assert parsed["turns"][0]["speaker"].startswith("Вопрос")
     assert "Лавров" in parsed["turns"][1]["speaker"]
+
+
+def test_load_transcript_for_tucker():
+    parsed = load_transcript(TUCKER_SRC, TUCKER_REL)
+    assert parsed and parsed["mode"] == "dialogue"
+
+
+def test_transcript_route_tucker():
+    pid = digest_public_id(TUCKER_REL)
+    r = app.test_client().get(f"/t/{pid}")
+    assert r.status_code == 200
+    html = r.data.decode()
+    assert "tr-table" in html
+
+
+def test_roundup_has_index_transcript():
+    """Section-index digests materialize an honest ROUNDUP INDEX for /t."""
+    from transcript_view import has_backfill_transcript, load_transcript
+
+    rel = "2026-07-09/mfa_africa_trip_roundup_20260709.md"
+    assert has_backfill_transcript("", rel)
+    parsed = load_transcript("", rel)
+    assert parsed and parsed["rows"]
+    blob = " ".join(
+        (r["ru"]["text"] if r.get("ru") else "") for r in parsed["rows"]
+    )
+    assert "ROUNDUP INDEX" in blob or "Africa" in blob or "Африк" in blob
+    pid = digest_public_id(rel)
+    r = app.test_client().get(f"/t/{pid}")
+    assert r.status_code == 200
+    body = r.data.decode()
+    assert "tr-table" in body or "ROUNDUP" in body or "Africa" in body
+
+
+def test_load_transcript_bilingual_tucker():
+    parsed = load_transcript(TUCKER_SRC, TUCKER_REL)
+    assert parsed and parsed["has_en"]
+    assert parsed["rows"]
+    assert any(row.get("en") for row in parsed["rows"])
+    assert any(row.get("ru") for row in parsed["rows"])
+    # Official RU+EN stenograms pair 1:1 — spot-check early rows match
+    both = [r for r in parsed["rows"] if r.get("ru") and r.get("en")]
+    assert len(both) >= 50
+    assert "спасибо" in both[0]["ru"]["text"].lower() or "Президент" in both[0]["ru"]["text"]
+    assert "thank you" in both[0]["en"]["text"].lower() or "President" in both[0]["en"]["text"]
+    # encyclopedic question should sit on the same row in both languages
+    hit = next(
+        (
+            r
+            for r in both
+            if "энциклопедическ" in r["ru"]["text"].lower()
+            or "encyclop" in r["en"]["text"].lower()
+        ),
+        None,
+    )
+    assert hit is not None
+    assert "энциклопедическ" in hit["ru"]["text"].lower()
+    assert "encyclop" in hit["en"]["text"].lower()
+
+
+def test_mgimo_transcript_digest_gloss_and_theme_nav():
+    """Recent MFA catch-up: no .en.txt → digest gloss EN + theme TOC."""
+    from app import parse_themes, _parse_fm
+    from transcript_view import enrich_transcript_with_themes
+
+    rel = "2026-09-07/mfa_7HsjWyFhUic.md"
+    src = "https://www.youtube.com/watch?v=7HsjWyFhUic"
+    raw = Path("digests") / rel
+    assert raw.is_file()
+    fm, body = _parse_fm(raw.read_text(encoding="utf-8"))
+    themes = parse_themes(body)
+    assert themes and len(themes) >= 10
+    parsed = load_transcript(src, rel)
+    assert parsed and not parsed["has_en"]
+    enriched = enrich_transcript_with_themes(parsed, themes)
+    # House MT (95b4912) fills rows when it has run; otherwise digest gloss.
+    assert enriched["en_mode"] in ("digest_gloss", "house_translation")
+    assert len(enriched["themes_nav"]) >= 10
+    assert any(r.get("theme_start") for r in enriched["rows"])
+    gloss_rows = [
+        r for r in enriched["rows"]
+        if r.get("en") and (r["en"].get("kind") == "gloss" or r["en"].get("text"))
+    ]
+    assert gloss_rows, "expected digest gloss EN on some rows"
+    pid = digest_public_id(rel)
+    r = app.test_client().get(f"/t/{pid}")
+    assert r.status_code == 200
+    html = r.data.decode()
+    assert "theme-toc" in html
+    label = "house translation" if enriched["en_mode"] == "house_translation" else "digest translations"
+    assert label in html.lower()
+    assert "tr-theme-" in html
 
 
 def test_tucker_stenogram_keeps_en_mode_with_theme_nav():
@@ -125,6 +230,22 @@ def test_tucker_stenogram_keeps_en_mode_with_theme_nav():
     assert "Русский" in html and "English" in html
     assert "ru-only" not in html
     assert "digest gloss" not in html.lower()
+
+
+def test_content_link_when_transcript_exists():
+    pid = digest_public_id(TUCKER_REL)
+    r = app.test_client().get(f"/c/{pid}")
+    assert r.status_code == 200
+    html = r.data.decode()
+    assert 'data-view="summary"' in html
+    assert "Full transcript" in html
+    assert 'data-tab="summary"' in html
+    assert 'data-tab="transcript"' in html
+    assert "panel-summary" in html
+    assert "panel-transcript" in html
+    assert "Translation pending" not in html
+    assert "Translation coming" not in html
+
 
 
 def test_transcript_404_without_backfill():
@@ -217,6 +338,7 @@ def test_digest_evidence_does_not_match_partial_numeric_tokens():
     themes = [{'quotes': [{'ru': 'Поставка составляет 15'}]}]
     tv.map_digest_evidence({'rows': [{'ru': {'text': 'Поставка составляет 150 тонн.'}}]}, themes)
     assert themes[0]['evidence'][0]['anchor'] is None
+
 
 
 def test_digest_evidence_follows_quotes_across_adjacent_russian_rows():

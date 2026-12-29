@@ -41,7 +41,7 @@ MEDIA_NS = "http://search.yahoo.com/mrss/"
 MIDRU_TRANSCRIPT_URLS = [
     "https://m.mid.ru/ru/press_service/minister_speeches/",    # Lavrov
     # Zakharova (spokesman/answers, spokesman/briefings) is not digested: the MFA's own
-    # Telegram, mid.ru and Instagram already publish good summaries.
+    # Telegram, mid.ru and Instagram already publish good summaries (owner, 2026-11-24).
 ]
 # Desktop fallbacks if mobile list returns empty
 MIDRU_DESKTOP_URLS = [
@@ -50,16 +50,16 @@ MIDRU_DESKTOP_URLS = [
 TELEGRAM_MID_CHANNEL = "https://t.me/s/MID_Russia"
 KREMLIN_DEFAULT = "https://kremlin.ru/events/president/transcripts"
 
-# Content floor (all YouTube channels): skip short clips/doorsteps/news
+# Content floor (all YouTube channels; MFA added 2026-11-21): skip short clips/doorsteps/news
 # segments. A video is kept if it is a bilateral-meeting opener, OR duration ≥
 # KREMLIN_MIN_DURATION_MIN, OR transcript ≥ KREMLIN_MIN_TRANSCRIPT_CHARS.
-# Bilat openers are exempt as diplomatic signaling.
-# The char floor ≈ the 15-min mark for Russian speech (~1k chars/min); duration
+# Bilat openers are exempt as diplomatic signaling (see PUTIN_HANDOFF §3 scope knob).
+# ponytail: char floor ≈ the 15-min mark for Russian speech (~1k chars/min); duration
 # is the exact signal, char is the fallback when yt-dlp omits duration_string.
 KREMLIN_MIN_DURATION_MIN = 15
 KREMLIN_MIN_TRANSCRIPT_CHARS = 8000
 _KREMLIN_BILAT_OPENERS = ("беседа с", "встреча с")
-# Every Putin/Lavrov talk is kept at any length, MFA included.
+# Owner, 2026-11-21: every Putin/Lavrov talk is kept at any length, MFA included.
 # MFA titles: «С.Лавров и А.Вулин, …», «Переговоры С.Лаврова с …», «Встреча С.Лаврова с …»,
 # «Телефонный разговор …». Speeches, interviews and Q&A clips stay under the floor.
 _TALK_TITLE_RE = re.compile(
@@ -85,6 +85,7 @@ def _duration_to_minutes(s: str) -> float | None:
     return None
 
 
+# RD-2026-10-03-offchannel-briefings
 # Off-channels (channels_extra.txt) keep Putin/Lavrov only and reuse the Kremlin
 # floor: bilateral opener OR duration >= 15 min OR transcript >= 8000 chars.
 # Two YouTube copies of one new speech collapse to the Russian UN upload.
@@ -129,7 +130,7 @@ def content_floor_reason(title: str, duration: str, text: str) -> str | None:
     return None
 
 
-# Zakharova is not digested at all, video or mid.ru text. The MFA's
+# Owner, 2026-11-24: Zakharova is not digested at all, video or mid.ru text. The MFA's
 # own Telegram, mid.ru and Instagram already publish good summaries of her briefings.
 SKIPPED_CATEGORIES = {"zakharova_briefing"}
 
@@ -146,8 +147,8 @@ def is_waf_block(title: str, text: str) -> bool:
 
 
 def floor_applies(slug: str, off_slugs: set[str]) -> bool:
-    """Every channel gets the floor: Kremlin, MFA, extra and off-channel slugs.
-    Kept as a function so a future exemption has one place."""
+    """Every channel gets the floor: Kremlin, MFA, extra and off-channel slugs
+    (MFA added 2026-11-21). Kept as a function so a future exemption has one place."""
     return True
 
 
@@ -464,9 +465,9 @@ def _fm_field(fm: str, name: str) -> str:
     return val
 
 
-# Talks that were found and passed every filter, but got no digest because READOUT_MODEL
-# is not set or the model failed. Without this list they are retried silently each run and nobody
-# sees them.
+# Talks that were found and passed every filter, but got no digest because no digest
+# model is configured. Without this list they are retried silently each run and nobody
+# sees them (the Kremlin's «Итоги года» 2026 sat there for days). Owner, 2026-12-13.
 PENDING_JSON = Path("logs/pending.json")
 PENDING_MD = Path("logs/pending.md")
 _PENDING: list[dict] = []
@@ -516,7 +517,7 @@ def write_pending(new_items: list[dict], digest_index: list[dict], *,
         "# Found, waiting for a digest",
         "",
         f"Updated {now}. Talks that passed every discover filter but have no digest, because",
-        "READOUT_MODEL is not set or the model failed. An item leaves this list once a digest with its source exists.",
+        "no digest model is configured. An item leaves this list once a digest with its source exists.",
         "",
         "| Date | Category | Length | Title | Link | First seen |",
         "|---|---|---|---|---|---|",
@@ -1168,7 +1169,7 @@ def save_digest(*, content: str, data: dict, slug: str, args: argparse.Namespace
     content, _ = inject_theme_keywords(content, keywords)  # per-theme keyword chips
     body = _build_frontmatter(data=data, args=args, topics=topics, keywords=keywords,
                               channel_slug=slug, category=category) + content.lstrip()
-    # atomic write (temp + os.replace) so a killed cron can't leave a
+    # ponytail: atomic write (temp + os.replace) so a killed cron can't leave a
     # half-written .md that the dashboard would render as a broken digest.
     tmp = dest.with_suffix(dest.suffix + ".tmp")
     tmp.write_text(body, encoding="utf-8")
@@ -1235,7 +1236,7 @@ def main() -> None:
     if not args.skip_youtube:
         channels, off_slugs = resolve_channels(args.channels_file)
         if off_slugs:
-            print(f"Off-channel sources: {', '.join(sorted(off_slugs))}")
+            print(f"Off-channel cut RD-2026-10-03-offchannel-briefings: {', '.join(sorted(off_slugs))}")
         if not channels:
             print(f"⚠️  No channels in {args.channels_file} — skipping YouTube")
         off_batch: list[dict] = []
@@ -1253,9 +1254,9 @@ def main() -> None:
             for video_id, title, date in new_videos:
                 url = YT_WATCH.format(video_id=video_id)
                 # Kremlin channel posts each event twice (RU upload + EN upload, separate
-                # IDs). The Russian text is primary, so skip Latin-only titles — they are
-                # the English-language duplicates. Keep Cyrillic titles. (An
-                # event published only in English is missed; that is rare.)
+                # IDs). Constitution is RU-primary, so skip Latin-only titles — they are
+                # the English-language duplicates. Keep Cyrillic titles. (ponytail: cheap
+                # title-script heuristic; if an event is ever EN-only we miss it — rare.)
                 if slug == "kremlin" and not re.search(r"[А-Яа-яЁё]", title):
                     print(f"\n⏭️  Skipped (Kremlin EN duplicate): {title[:60]}")
                     seen_yt.add(video_id)
@@ -1296,8 +1297,8 @@ def main() -> None:
                 print(f"\n🆕 [{category}] {title[:70]}\n   {url}")
                 try:
                     data = get_transcript_text_from_youtube(url)
-                    # Length floor on every channel (short clips are
-                    # left out for MFA too). Off-channel floor runs later, on the batched items.
+                    # Length floor on every channel (owner, 2026-11-21: short clips out
+                    # for MFA too). Off-channel floor runs later, on the batched items.
                     if floor_applies(slug, off_slugs):
                         reason = content_floor_reason(title, data.get("duration") or "", data.get("text") or "")
                         if reason:
@@ -1409,9 +1410,9 @@ def main() -> None:
                     print(f"\n🆕 {url}\n   ⚠️  Short text — mid.ru video: {mp4_url[:80]}")
                     try:
                         from analyzer import _midru_video_transcribe
-                        transcript = _midru_video_transcribe(mp4_url, cache_key=url)
+                        transcript, tier = _midru_video_transcribe(mp4_url, cache_key=url)
                         data = {"title": title, "date": date, "text": transcript, "url": url,
-                                "source_tier": "whisper_asr"}
+                                "source_tier": tier}
                     except Exception as e:
                         print(f"   ⚠️  Skipped: {e}")
                         with _state_lock:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fetch + clean a Kremlin YouTube transcript and print a ready-to-digest block.
 
-Usage:  python scripts/devtools/backfill_fetch.py <video_id>
+Usage:  python3 backfill_fetch.py <video_id>
 Prints: header (URL/Title/Date/Speakers) + clean Russian transcript on stdout.
-Uses YouTube auto-captions (ASR) — fast, no Whisper. Captions are good enough
+Uses YouTube auto-captions (ASR) — fast, no Whisper. ponytail: ASR is good enough
 for thematic digests; re-run a single video through analyzer.py --youtube for
 quote-level precision if ever needed.
 """
@@ -32,13 +32,13 @@ def fetch_clean(vid: str) -> str:
                      f"https://www.youtube.com/watch?v={vid}"])
             if os.path.exists(vtt):
                 break
-            # rate limit or passing error: back off, don't mislabel as "no captions"
+            # ponytail: rate-limit/transient — back off, don't mislabel as "no captions"
             combined = ((r.stderr or "") + (r.stdout or "")).lower()
             if "no subtitles" in combined:
                 break
             time.sleep(20 * (attempt + 1))
     if not os.path.exists(vtt):
-        raise SystemExit(f"no Russian captions for {vid} — needs Whisper "
+        raise SystemExit(f"no Russian captions for {vid} — transcribe the audio "
                          f"(run: python3 analyzer.py --youtube "
                          f"https://www.youtube.com/watch?v={vid} "
                          f"--max-transcript-chars 1000000)")

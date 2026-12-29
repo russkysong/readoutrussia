@@ -11,15 +11,15 @@ Falls back to Patchright, then Playwright. If CAPTCHA still appears, use --heade
 and solve it in the window, or pass saved HTML via --from-html-ru / --from-html-en.
 
 Usage (repo root):
-  python3 scripts/fetch/fetch_midru_official_transcripts.py --list
-  python3 scripts/fetch/fetch_midru_official_transcripts.py --discover --pages 50
-  python3 scripts/fetch/fetch_midru_official_transcripts.py --fetch
-  python3 scripts/fetch/fetch_midru_official_transcripts.py --fetch --famous-only
-  python3 scripts/fetch/fetch_midru_official_transcripts.py --fetch --headed --limit 3
-  python3 scripts/fetch/fetch_midru_official_transcripts.py \\
+  python3 scripts/fetch_midru_official_transcripts.py --list
+  python3 scripts/fetch_midru_official_transcripts.py --discover --pages 50
+  python3 scripts/fetch_midru_official_transcripts.py --fetch
+  python3 scripts/fetch_midru_official_transcripts.py --fetch --famous-only
+  python3 scripts/fetch_midru_official_transcripts.py --fetch --headed --limit 3
+  python3 scripts/fetch_midru_official_transcripts.py \\
     --from-html-ru ~/Downloads/rt-ru.html --from-html-en ~/Downloads/rt-en.html \\
     --article-id 2077070 --video-id 0YNLDJ1Oksc
-  python3 scripts/fetch/fetch_midru_official_transcripts.py --map VIDEO=ARTICLE_ID --fetch
+  python3 scripts/fetch_midru_official_transcripts.py --map VIDEO=ARTICLE_ID --fetch
 """
 from __future__ import annotations
 

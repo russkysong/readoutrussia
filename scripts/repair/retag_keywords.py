@@ -2,7 +2,7 @@
 """Rewrite digest keyword tags through keyword_normalize (frontmatter + body).
 
 Idempotent. Does not touch summaries, quotes, or other frontmatter fields.
-Run from repo root:  python3 scripts/repair/retag_keywords.py
+Run from repo root:  python3 scripts/retag_keywords.py
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from keyword_normalize import normalize_keywords  # noqa: E402
 DIGESTS = ROOT / "digests"
 _KW_LINE = re.compile(r"^(\*\*Keywords:\*\*[ \t]*)(.+)$", re.M)
 # [ \t]* not \s*: \s* ran past the newline of a YAML block list ("keywords:\n  - ...")
-# and rewrote its first item, dropping a closing quote.
+# and rewrote its first item, dropping a closing quote (2026-09-03 EEF digest, 2026-12-11).
 _FM_KW = re.compile(r'^(keywords:[ \t]*)(?:"([^"]*)"|([^\n]*))$', re.M)
 
 

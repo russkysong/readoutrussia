@@ -1,4 +1,4 @@
-"""retag_keywords must leave a YAML block-list `keywords:` untouched."""
+"""retag_keywords must leave a YAML block-list `keywords:` untouched (2026-12-11 regression)."""
 from scripts.repair.retag_keywords import retag_text
 
 

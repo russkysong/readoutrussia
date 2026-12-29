@@ -17,3 +17,9 @@ Include:
 - Affected versions / commit if known
 
 We aim to acknowledge reports within a few days and will coordinate disclosure after a fix is available. Please do not open a public issue for unfixed vulnerabilities.
+
+## Published security contact
+
+A live [`security.txt`](https://readoutrussia.russkysong.com/.well-known/security.txt) is published at:
+
+https://readoutrussia.russkysong.com/.well-known/security.txt

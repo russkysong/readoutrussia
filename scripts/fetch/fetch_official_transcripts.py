@@ -9,11 +9,11 @@ writes:
   backfill_transcripts/kremlin_event_map.json
 
 Usage (repo root):
-  python3 scripts/fetch/fetch_official_transcripts.py --discover          # scan YT descriptions
-  python3 scripts/fetch/fetch_official_transcripts.py --fetch             # fetch mapped ids
-  python3 scripts/fetch/fetch_official_transcripts.py --discover --fetch  # both
-  python3 scripts/fetch/fetch_official_transcripts.py --fetch --vid ncPW2pyOzJU
-  python3 scripts/fetch/fetch_official_transcripts.py --map ncPW2pyOzJU=73411 --fetch
+  python3 scripts/fetch_official_transcripts.py --discover          # scan YT descriptions
+  python3 scripts/fetch_official_transcripts.py --fetch             # fetch mapped ids
+  python3 scripts/fetch_official_transcripts.py --discover --fetch  # both
+  python3 scripts/fetch_official_transcripts.py --fetch --vid ncPW2pyOzJU
+  python3 scripts/fetch_official_transcripts.py --map ncPW2pyOzJU=73411 --fetch
 """
 from __future__ import annotations
 

@@ -16,8 +16,8 @@
 
 {% macro script_quotes(quotes) %}
   {% for q in quotes %}
-  <blockquote class="xq-ru{% if q.famous %} famous{% endif %}"{% if q.famous %} data-famous="{{ q.famous_id }}" title="{{ q.famous_label }}"{% endif %}>
-    {% if q.famous %}<span class="famous-badge" title="{{ q.famous_label }}">★ {{ q.famous_label }}</span>{% endif %}
+  <blockquote class="xq-ru{% if q.famous %} famous{% endif %}" lang="ru"{% if q.famous %} data-famous="{{ q.famous_id }}"{% endif %}>
+    {% if q.famous %}<span class="famous-badge" lang="en">★ {{ q.famous_label }}</span>{% endif %}
     {{ q.ru }}
     {% if q.speaker %}<cite class="q-speaker">{{ q.speaker }}</cite>{% endif %}
   </blockquote>
@@ -26,7 +26,7 @@
 {% endmacro %}
 
 {% if t.exchange_mode == 'both' %}
-<div class="x-col x-ru" data-lang="RU">
+<div class="x-col x-ru" data-lang="RU" lang="ru">
   <div class="x-label">Ключевой обмен</div>
   {{ exchange_turns(t.exchange_turns_ru, t.exchange_ru) }}
 </div>
@@ -37,7 +37,7 @@
 {% elif t.exchange_mode == 'en_only' and t.quotes %}
 {# Transcript quote = script grounding (RU); EN Q/A = analytical exchange #}
 <div class="x-col x-script" data-lang="RU">
-  <div class="x-label">Из стенограммы <span class="x-lang-tag">script</span></div>
+  <div class="x-label"><span lang="ru">Из стенограммы</span> <span class="x-lang-tag">script</span></div>
   {{ script_quotes(t.quotes) }}
 </div>
 <div class="x-col x-en" data-lang="EN">
@@ -50,7 +50,7 @@
   {{ exchange_turns(t.exchange_turns_en, t.exchange_en) }}
 </div>
 {% elif t.exchange_mode == 'ru_only' and t.quotes %}
-<div class="x-col x-ru" data-lang="RU">
+<div class="x-col x-ru" data-lang="RU" lang="ru">
   <div class="x-label">Ключевой обмен</div>
   {{ exchange_turns(t.exchange_turns_ru, t.exchange_ru) }}
 </div>
@@ -59,7 +59,7 @@
   {{ script_quotes(t.quotes) }}
 </div>
 {% elif t.exchange_mode == 'ru_only' %}
-<div class="x-solo" data-lang="RU">
+<div class="x-solo" data-lang="RU" lang="ru">
   <div class="x-label">Ключевой обмен <span class="x-lang-tag">только RU</span></div>
   {{ exchange_turns(t.exchange_turns_ru, t.exchange_ru) }}
 </div>

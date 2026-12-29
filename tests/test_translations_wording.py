@@ -18,7 +18,9 @@ def test_prompts_ask_for_translations_not_glosses():
 
 def test_templates_and_docs_have_no_gloss_wording():
     for f in ["templates/index.html", "templates/transcript.html", "templates/digest.html",
-              "README.md"]:
+              "README.md", "AGENTS.md"]:
+        if f == "AGENTS.md" and not (ROOT / f).exists():
+            continue  # gitignored, so absent from public clones
         text = (ROOT / f).read_text(encoding="utf-8")
         # internal code identifiers (not reader-facing wording) are exempt
         for ident in ("cleanEnGloss", "gloss_normalize", "clean_en_gloss", "digest_gloss", "tr-en-gloss", "kind == 'gloss'"):
@@ -35,4 +37,4 @@ def test_index_meta():
     assert f'<meta property="og:description" content="{DESC}">' in html
     assert f'<meta name="twitter:title" content="{TITLE}">' in html
     assert f'<meta name="twitter:description" content="{DESC}">' in html
-    assert 'class="agenda-intro"' in html
+    assert 'class="page-intro"' in html

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Speaker names, dashboard labels and Telegram retries."""
+"""QA fixes on Readout PR #8: QA probes as tests, dashboard labels, Telegram retries."""
 import re
 from pathlib import Path
 
@@ -8,9 +8,10 @@ import requests
 
 import discover
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]  # repo root (tests/ moved, 2026-11-24)
 oc = discover.offchannel_category
 
+# QA probes (qa-runs/READOUT-2026-10-11-speakers-retries-qa/probes.txt) -> expected outcome.
 PROBES = [
     # NEG: must stay dropped
     ("government", "Оперативное совещание с вице-премьерами 12 октября 2026 года", "other"),
@@ -46,12 +47,12 @@ PROBES = [
 
 
 @pytest.mark.parametrize("slug,title,want", PROBES, ids=[f"{s}:{t[:40]}" for s, t, _ in PROBES])
-def test_speaker_names(slug, title, want):
+def test_qa_probe(slug, title, want):
     got = oc(title, "", slug)
     assert got == want or (want == "putin_briefing" and got.startswith("putin_")), got
 
 
-def test_description_only_putin():
+def test_probe_description_only_putin():
     desc = "Совещание с членами Правительства. Владимир Путин провёл совещание."
     assert oc("Об экономической ситуации", "", "government", desc) == "putin_briefing"
 
@@ -73,10 +74,8 @@ def test_bare_premier_title_needs_russian_qualifier():
 def test_speaker_label_js_knows_new_speakers():
     html = (ROOT / "templates/index.html").read_text(encoding="utf-8")
     fn = re.search(r"function speakerLabel\(spk0\) \{(.*?)\n\}", html, re.S).group(1)
-    assert "startsWith('mishustin')) return 'Mishustin'" in fn
-    assert "startsWith('nabiullina')) return 'Nabiullina'" in fn
-    assert "startsWith('medvedev')) return 'Medvedev'" in fn
-    for key in ("mishustin", "nabiullina", "medvedev"):
+    for key, label in (("mishustin", "Mishustin"), ("nabiullina", "Nabiullina"), ("medvedev", "Medvedev")):
+        assert f"{key}: '{label}'" in fn
         assert f'data-spk="{key}"' in html
 
 

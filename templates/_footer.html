@@ -1,4 +1,4 @@
-<footer class="site-footer">
+<footer class="site-footer" id="about">
   <div class="site-footer-row">
     <span>© 2026 russkysong · Apache-2.0</span>
     <div class="site-footer-links">
@@ -9,6 +9,7 @@
     </div>
   </div>
   <div class="site-footer-row site-footer-meta">
-    <span>No cookies and no tracking.</span>
+    <span>No cookies. Visits are counted with Cloudflare Web Analytics{% if posthog_key %}, feature use with PostHog{% endif %}.</span>
   </div>
 </footer>
+{% if posthog_key %}<script src="/static/js/usage-counts.js" data-key="{{ posthog_key }}" defer></script>{% endif %}

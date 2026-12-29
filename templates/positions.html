@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arms control: position history · readoutrussia</title>
+{% with social_title = 'Arms control: position history · readoutrussia', social_type = 'website' %}{% include '_social.html' %}{% endwith %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/readout.css">
+<link rel="stylesheet" href="/static/css/broadsheet.css">
+<link rel="stylesheet" href="/static/css/positions.css">
+</head>
+<body class="page">
+{% set section = '' %}{% include "_masthead.html" %}
+{% macro marker(m) -%}
+{%- set k = m.kind -%}
+{%- if k == 'wording' -%}<path class="mk mk-{{ k }}" d="M{{ m.x }} {{ m.y - 6 }} L{{ m.x + 6 }} {{ m.y }} L{{ m.x }} {{ m.y + 6 }} L{{ m.x - 6 }} {{ m.y }} Z"/>
+{%- elif k == 'condition' -%}<path class="mk mk-{{ k }}" d="M{{ m.x }} {{ m.y - 6 }} L{{ m.x + 6 }} {{ m.y + 5 }} L{{ m.x - 6 }} {{ m.y + 5 }} Z"/>
+{%- elif k == 'changed' -%}<rect class="mk mk-{{ k }}" x="{{ m.x - 5 }}" y="{{ m.y - 5 }}" width="10" height="10"/>
+{%- else -%}<circle class="mk mk-{{ k }}" cx="{{ m.x }}" cy="{{ m.y }}" r="{{ 4 if k == 'same' else 5 }}"/>
+{%- endif -%}
+{%- endmacro %}
+<main id="main" class="ph" tabindex="-1">
+  <h1>Arms control: Russia's stated positions over time</h1>
+  <p class="ph-lede">A pilot built from Kremlin and MFA source material in this archive. Each marker is one
+    passage; comparisons link earlier evidence on the same question where available. The page states observations from
+    labelled evidence.</p>
+
+  {% if drafts %}
+  <p class="ph-banner ph-banner-draft" role="status"><strong>Draft labels.</strong></p>
+  {% elif not dimensions %}
+  <p class="ph-banner" role="status">No records are published yet. Observations and the timeline appear here once records are published.</p>
+  {% endif %}
+
+  {% if observations %}
+  <section class="ph-section" aria-labelledby="obs-h">
+    <h2 id="obs-h">Observed changes</h2>
+    <ul class="ph-obs">
+      {% for o in observations %}
+      <li>
+        <span class="ph-date">{{ o.record.event_date }}</span>
+        <span class="ph-chip">{{ o.dimension }} · {{ o.category }}</span>
+        <a href="#rec-{{ o.record.id }}">{{ o.record.change_label|capitalize }}</a>:
+        {{ o.record.proposition_en }}
+        {% if o.previous %}<span class="ph-muted">(compared with <a href="#rec-{{ o.previous.id }}">{{ o.previous.event_date }}</a>)</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if dimensions %}
+  <section class="ph-section" aria-labelledby="tl-h">
+    <h2 id="tl-h">Timeline by question</h2>
+    <ul class="ph-legend" aria-label="Marker legend">
+      <li><svg viewBox="-7 -7 14 14" aria-hidden="true"><circle class="mk mk-first" r="5"/></svg>First in archive</li>
+      <li><svg viewBox="-7 -7 14 14" aria-hidden="true"><circle class="mk mk-same" r="4"/></svg>Reaffirmed at this date</li>
+      <li><svg viewBox="-7 -7 14 14" aria-hidden="true"><path class="mk mk-wording" d="M0 -6 L6 0 L0 6 L-6 0 Z"/></svg>Wording or emphasis changed</li>
+      <li><svg viewBox="-7 -7 14 14" aria-hidden="true"><path class="mk mk-condition" d="M0 -6 L6 5 L-6 5 Z"/></svg>New condition</li>
+      <li><svg viewBox="-7 -7 14 14" aria-hidden="true"><rect class="mk mk-changed" x="-5" y="-5" width="10" height="10"/></svg>Explicit change</li>
+      <li><svg viewBox="-7 -7 14 14" aria-hidden="true"><circle class="mk mk-unclear" r="5"/></svg>Evidence insufficient</li>
+    </ul>
+    {% for d in dimensions %}
+    <figure class="ph-chart">
+      <figcaption>{{ d.title }}</figcaption>
+      <svg viewBox="0 0 {{ chart_w }} {{ d.height }}" role="group" aria-label="{{ d.title }} timeline">
+        {% for t in d.ticks %}
+        <line class="ph-grid" x1="{{ t.x }}" x2="{{ t.x }}" y1="16" y2="{{ d.height }}"/>
+        <text class="ph-tick" x="{{ t.x }}" y="11" text-anchor="middle">{{ t.year }}</text>
+        {% endfor %}
+        {% for lane in d.lanes %}
+        <text class="ph-lane" x="{{ pad_l - 10 }}" y="{{ lane.y + 4 }}" text-anchor="end">{{ lane.title }}</text>
+        <line class="ph-lane-rule" x1="{{ pad_l }}" x2="{{ chart_w - 16 }}" y1="{{ lane.y }}" y2="{{ lane.y }}"/>
+        {% for b in lane.bands %}<line class="ph-band" x1="{{ b.x1 }}" x2="{{ b.x2 }}" y1="{{ b.y }}" y2="{{ b.y }}"/>{% endfor %}
+        {% for m in lane.markers %}
+        <a href="#rec-{{ m.id }}" aria-label="{{ m.label }}"><title>{{ m.label }}</title>{{ marker(m) }}</a>
+        {% endfor %}
+        {% endfor %}
+      </svg>
+    </figure>
+    {% endfor %}
+  </section>
+
+  <section class="ph-section" aria-labelledby="ev-h">
+    <h2 id="ev-h">Evidence</h2>
+    <p class="ph-muted">The Russian passage is the record. The English line is a one-sentence summary of what the
+      passage asserts.</p>
+    {% for d in dimensions %}
+    <h3 class="ph-dim">{{ d.title }}</h3>
+    {% for r in d.records %}
+    <article class="ph-rec{% if drafts %} is-draft{% endif %}" id="rec-{{ r.id }}">
+      <header class="ph-rec-head">
+        <span class="ph-date">{{ r.event_date }}</span>
+        <span class="ph-chip">{{ category_titles.get(r.category, r.category) }}</span>
+        <span class="ph-chip ph-chip-label">{{ r.change_label }}</span>
+        {% if r.compared_with %}<a class="ph-muted" href="#rec-{{ r.compared_with }}">earlier passage ↑</a>{% endif %}
+      </header>
+      <p class="ph-who">
+        {% if r.speaker_role in ('principal', 'answer') %}{{ r.speaker }}{% elif r.speaker_role == 'question' %}Question from {{ r.speaker }}{% else %}Speaker not identified in the source{% endif %}
+        · {{ r.institution }}
+      </p>
+      <p class="ph-prop" lang="en">{{ r.proposition_en }}{% if r.conditions %} <span class="ph-muted">Condition: {{ r.conditions }}</span>{% endif %}</p>
+      <blockquote class="ph-ru" lang="ru">{{ r.passage_ru }}</blockquote>
+      {% if r.translation_en %}<blockquote class="ph-en" lang="en">{{ r.translation_en }}</blockquote>
+      {% else %}<p class="ph-muted">Full passage translation coming. The English proposition above is a summary.</p>{% endif %}
+      {% if r.note %}<p class="ph-note">{{ r.note }}</p>{% endif %}
+      <p class="ph-src">
+        <a href="{{ r.official_url or r.source_url }}" target="_blank" rel="noopener">{{ 'Official text' if r.official_url or 'mid.ru/' in r.source_url or 'kremlin.ru/' in r.source_url else 'Source video' }}</a>
+        {% if r.digest_id %} · <a href="/d/{{ r.digest_id }}">Summary</a>{% endif %}
+        · <span title="{{ r.locator }}">{{ r.source_tier|replace('_', ' ') }}</span>
+      </p>
+    </article>
+    {% endfor %}
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if coverage %}
+  <section class="ph-section" aria-labelledby="cov-h">
+    <h2 id="cov-h">Coverage</h2>
+    <p class="ph-muted">Grey: digested events per year. Dark: events with an arms-control passage. The
+      archive is uneven across years. An absent marker means the event is not in this archive.</p>
+    <table class="ph-cov">
+      <thead><tr><th scope="col">Year</th><th scope="col">Events</th><th scope="col">With passage</th><th scope="col"><span class="visually-hidden">Bar</span></th></tr></thead>
+      <tbody>
+        {% for c in coverage %}
+        <tr>
+          <th scope="row">{{ c.year }}</th><td>{{ c.events }}</td><td>{{ c.with_passage }}</td>
+          <td class="ph-bar" aria-hidden="true"><span class="ph-bar-total" style="width: {{ c.w_total }}%"></span><span class="ph-bar-hit" style="width: {{ c.w_hit }}%"></span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="ph-muted">Coverage counts retrieved passages in this archive. Each evidence record names its source tier.</p>
+  </section>
+  {% endif %}
+{% include '_footer.html' %}
+</main>
+</body>
+</html>

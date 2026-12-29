@@ -49,7 +49,7 @@ def test_dashboard_famous_filter():
     html = r.data.decode()
     assert "famous-filter" in html
     assert "toggleFamous" in html
-    assert "data-famous=" in html
+    assert 'id="famous-filter" aria-pressed="false"' in html
 
 
 def test_content_famous_class():

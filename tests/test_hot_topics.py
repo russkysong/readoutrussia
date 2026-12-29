@@ -2,7 +2,7 @@
 """Hot-topic agenda ranking (compute_hot_topics) + dashboard wiring."""
 from datetime import date, timedelta
 
-from app import compute_hot_topics
+from app import app, compute_hot_topics
 
 
 def _item(d: str, *kws: str) -> dict:
@@ -63,6 +63,19 @@ def test_excludes_person_tags():
 
 def test_empty_items():
     assert compute_hot_topics([]) == []
+
+
+def test_dashboard_renders_agenda():
+    c = app.test_client()
+    r = c.get("/youtube/")
+    assert r.status_code == 200
+    html = r.data.decode()
+    assert '<h2 class="band-h" id="trends-h">Most frequent topics</h2>' in html
+    assert '<span class="band-note">Last 90 days</span>' in html
+    assert "agenda-row" in html
+    assert "filterByAgenda" in html
+    # should have at least one real chip from corpus
+    assert "data-topic=" in html
 
 
 if __name__ == "__main__":

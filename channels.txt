@@ -1,6 +1,12 @@
-# YouTube channels to follow.
+# YouTube channel IDs for Russian official channels
 # Format: <channel_id> <slug>
-# The slug starts the file name in digests/. Comment out a line with # to disable it.
+# slug is used as the filename prefix in digests/
+# Comment out a line with # to disable it.
 
-# Ministry of Foreign Affairs of Russia
+# Ministry of Foreign Affairs of Russia (Zakharova + Lavrov briefings)
 UCrVo0BXjIUlZ-YylYF8oNxg mfa
+
+# Kremlin channels — RSS feeds currently return 0 entries (inactive on YouTube).
+# Uncomment if/when they start posting regularly.
+# UCikFYyrG6RQbhMXJmvWkF4g kremlin       # "Владимир Путин" — empty feed
+# UC2RERMHXBG48EM49a-ZXjsA kremlin_en    # "President of Russia" — empty feed

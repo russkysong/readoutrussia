@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]  # repo root (tests/ moved, 2026-11-24)
 DIGESTS = ROOT / "digests"
 
 
@@ -44,3 +44,7 @@ def test_frontmatter_is_valid_yaml(path: Path) -> None:
         assert isinstance(data["title_en"], str) and data["title_en"].strip(), (
             f"{path}: empty title_en"
         )
+
+
+def test_corpus_has_digests() -> None:
+    assert len(_digest_files()) > 100, "expected a non-trivial digest corpus"

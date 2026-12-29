@@ -1,5 +1,5 @@
 /* readoutrussia — Editorial archive design system
-   Quiet reading desk: list + bilingual text. */
+   Quiet reading desk: list + bilingual text. Freeze-friendly static CSS. */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 

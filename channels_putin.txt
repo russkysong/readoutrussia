@@ -1,7 +1,11 @@
-# Kremlin YouTube channel, kept apart from channels.txt. Run with:
-#   python discover.py --channels-file channels_putin.txt --state-path state_putin.json \
+# YouTube channel IDs for Putin content (separate from channels.txt to avoid
+# colliding with the Lavrov/Zakharova run). Run with:
+#   discover.py --channels-file channels_putin.txt --state-path state_putin.json \
 #     --skip-midru --skip-kremlin
 # Format: <channel_id> <slug>
 
-# "Владимир Путин", @kremlin
+# Kremlin official channel — "Владимир Путин" / @kremlin.
+# NOTE: the IDs previously listed in channels.txt / PUTIN_HANDOFF.md
+# (UCikFYyrG6RQbhMXJmvWkF4g, UC2RERMHXBG48EM49a-ZXjsA) are EMPTY (0 uploads).
+# This is the real one, resolved from the legacy /user/kremlin vanity URL.
 UCZkiUDyOBtkaTWGRfGnKaHw kremlin

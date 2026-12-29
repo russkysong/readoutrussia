@@ -7,7 +7,7 @@ For each canonical keyword: dated list of theme-level contexts
 No embeddings. No glossary. Pure inverted index over digests.
 
 Run:  python3 scripts/devtools/build_keyword_map.py   (from the repo root)
-Out:  keyword-map.json  (can be rebuilt at any time)
+Out:  keyword-map.json  (regenerable; copy into public/ on freeze)
 """
 from __future__ import annotations
 

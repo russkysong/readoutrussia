@@ -1,0 +1,21 @@
+{# One meta line for the reader. Speaker, format, date, duration and source each get their own labelled slot. #}
+<dl class="digest-meta">
+  {% if fm.get('who') %}<div class="meta-slot"><dt class="visually-hidden">Speaker</dt><dd>{{ fm.get('who') }}</dd></div>{% endif %}
+  {% if fm.get('format_label') %}<div class="meta-slot"><dt class="visually-hidden">Format</dt><dd>{{ fm.get('format_label') }}</dd></div>{% endif %}
+  {% if fm.get('date') %}<div class="meta-slot"><dt class="visually-hidden">Date</dt><dd><time datetime="{{ fm.get('date') }}">{{ fm.get('date')|day }}</time></dd></div>{% endif %}
+  {% if fm.get('duration')|duration %}<div class="meta-slot meta-dur"><dt>Duration</dt><dd>{{ fm.get('duration')|duration }}</dd></div>{% endif %}
+  {% set primary = fm.get('official') or fm.get('source') %}
+  {% if primary %}<div class="meta-slot meta-src"><dt>Source</dt><dd><a href="{{ primary }}" target="_blank" rel="noopener">{{ primary|domain }}</a></dd></div>{% endif %}
+  {% if fm.get('official') and fm.get('source') and fm.get('source') != fm.get('official') %}
+  <div class="meta-slot meta-src"><dt>Video</dt><dd><a href="{{ fm.get('source') }}" target="_blank" rel="noopener">{{ fm.get('source')|domain }}</a></dd></div>
+  {% endif %}
+</dl>
+{% if (has_transcript and id and not transcript) or fm.get('pair_links') %}
+<p class="digest-links">
+  {% if has_transcript and id and not transcript %}<a class="transcript-btn" href="/t/{{ id }}" target="_blank" rel="noopener">Full transcript</a>{% endif %}
+  {% for p in fm.get('pair_links') or [] %}
+  {% if in_pane %}<a href="?d={{ p.id }}" data-id="{{ p.id }}" onclick="if (window.agendaOpenDigest) agendaOpenDigest(event, this)">{{ p.label }}</a>
+  {% else %}<a href="/d/{{ p.id }}">{{ p.label }}</a>{% endif %}
+  {% endfor %}
+</p>
+{% endif %}

@@ -3,6 +3,7 @@ import pytest
 
 from bilingual_contract import check_russian_quotes, check_short_edition, validate_digest
 from digest_pipeline import GenerationError, build_digest
+from scripts.repair.bilingual_audit import apply_review
 from verify_quotes import SourceText
 
 SOURCE = (
@@ -144,6 +145,19 @@ def test_partial_quote_match_blocks():
     assert "quote_partial" in {i.code for i in report.blocking}
 
 
+def test_review_clears_flags_only_and_confirmed_error_blocks():
+    rec = {"sha": "s1", "status": "checked", "semantic_review": "pending",
+           "review": {"number_mismatch": 1}, "blocking": {}}
+    apply_review(rec, {"sha": "s1", "semantic_review": "reviewed", "cleared": ["number_mismatch", "quote_partial"]})
+    assert rec["review"] == {} and rec["cleared"] == ["number_mismatch"]
+    assert (rec["status"], rec["semantic_review"]) == ("checked", "reviewed")
+    apply_review(rec, {"sha": "s1", "confirmed": [{"code": "missing_negation", "where": "EN 2"}]})
+    assert (rec["status"], rec["semantic_review"]) == ("unresolved", "issues_found")
+    stale = {"sha": "s2", "status": "checked", "semantic_review": "pending", "review": {}, "blocking": {}}
+    apply_review(stale, {"sha": "s1", "semantic_review": "reviewed"})
+    assert stale["semantic_review"] == "pending"
+
+
 def test_short_edition_may_drop_quotes_but_not_alter_them():
     full = (f'## Key Theme 1: A\n\nS.\n\n**Key Russian Quotes:**\n1. "{Q1}"\n   **Translation:** Ready.\n'
             f'2. "{Q2}"\n   **Translation:** Expires.\n\n---\n\n# Анализ (русский)\n\n'
@@ -276,11 +290,35 @@ def test_short_edition_cannot_change_title_or_truncate_exchange():
     assert "edition_exchange_divergent" in {i.code for i in check_short_edition(full, altered).blocking}
 
 
+def test_short_generation_removes_whole_optional_blocks_and_preserves_summaries():
+    from scripts.repair.generate_missing_cores import to_core
+    md, _ = _build(Stub(ru_first=Q1))
+    md = md.replace("**Key Russian Quotes:**", "**Key Exchange:**\n**Q:** Question.\n**A:** Answer.\n\n**Key Russian Quotes:**", 1)
+    core = to_core(md)
+    assert len(core) < len(md) and Q1 not in core and "**Key Exchange:**" not in core
+    assert not validate_digest(core).blocking
+    assert not check_short_edition(md, core).blocking
+    assert "edition: short" in to_core("---\nedition: full\n---\n" + md)
+    assert "edition: full" not in to_core("---\nedition: full\n---\n" + md)
+
+
 def test_empty_source_blocks_generation_even_when_themes_have_no_quotes():
     from bilingual_contract import ContractViolation, enforce
     md = "## Key Theme 1: A\n\nSummary.\n\n# Анализ (русский)\n\n## Ключевая тема 1: А\n\nРезюме."
     with pytest.raises(ContractViolation, match="no_source"):
         enforce(md, [SourceText.from_text("cached_text_unlabelled", "empty", "")], "test")
+
+
+def test_inventory_and_dashboard_exclude_backup_digests(monkeypatch, tmp_path):
+    import app
+    import scripts.repair.bilingual_audit as audit
+    text = '---\ntitle: "Example"\ndate: "2020-01-01"\nsource: "https://mid.ru/ru/example/"\n---\nSummary.'
+    (tmp_path / "mfa_event.md").write_text(text)
+    (tmp_path / "mfa_event.md.pre_en_expand.md").write_text(text)
+    monkeypatch.setattr(app, "DIGESTS_DIR", tmp_path)
+    monkeypatch.setattr(audit, "DIGESTS", tmp_path)
+    assert [p.name for p in audit._live_digests()] == ["mfa_event.md"]
+    assert [r["rel"] for r in app._build_index()] == ["mfa_event.md"]
 
 
 def test_status_endpoint_survives_unavailable_process_inspection(monkeypatch):

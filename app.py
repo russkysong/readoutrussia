@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import bleach
 import markdown as md_lib
@@ -26,6 +27,7 @@ from digest_format import (  # noqa: F401 — re-exported for tests/scripts
     is_live_digest,
     parse_bilingual,
 )
+import position_history
 from terminology import fix_en
 import topic_pages
 from famous_quotes import scan_body_famous, tag_quotes
@@ -50,6 +52,37 @@ def _day(s) -> str:
     """2026-12-18 → 18 Dec 2026."""
     d = _parse_item_date(str(s or ""))
     return f"{d.day} {d:%b %Y}" if d else (s or "")
+
+
+@app.template_test("cyrillic")
+def _is_cyrillic(s) -> bool:
+    """True when the text is mostly Cyrillic, so it gets lang="ru"."""
+    return not _mostly_latin(str(s or "")) and bool(re.search(r"[А-Яа-яЁё]", str(s or "")))
+
+
+@app.template_filter("domain")
+def _domain(url) -> str:
+    """https://www.kremlin.ru/events/… → kremlin.ru (the source slot shows where a link goes)."""
+    host = urlsplit(str(url or "")).netloc.lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+@app.template_filter("duration")
+def _duration(s) -> str:
+    """01:23:45 → 1 h 24 min; 00:12:30 → 13 min; zero or empty → ''. Free text stays as written."""
+    d = str(s or "").strip()
+    parts = d.split(":")
+    if len(parts) not in (2, 3) or not all(p.isdigit() for p in parts):
+        return d
+    nums = [int(p) for p in parts]
+    mins = nums[0] * 60 + nums[1] + nums[2] / 60 if len(nums) == 3 else nums[0] + nums[1] / 60
+    if mins <= 0:
+        return ""
+    # Half up, like fmtDuration's Math.round; Python's round() would give 12.5 → 12.
+    h, m = divmod(math.floor(mins + 0.5), 60)
+    if not h:
+        return f"{max(1, m)} min"
+    return f"{h} h {m} min" if m else f"{h} h"
 
 
 _FORMAT_LABELS = {"meeting": "Meeting", "briefing": "Briefing", "interview": "Interview",
@@ -560,8 +593,8 @@ def compute_hot_topics(
 ) -> list[dict]:
     """Rank agenda themes from recent official digests (not all-time cloud).
 
-    Window is anchored to the newest digest date in ``items`` so repeated runs and
-    copies match (no wall-clock dependency).
+    Window is anchored to the newest digest date in ``items`` so freeze and
+    local deploys match (no wall-clock dependency).
 
     Returns list of {label, count, rising}.
     """
@@ -576,6 +609,8 @@ def compute_hot_topics(
 
     recent_c: Counter = Counter()
     older_c: Counter = Counter()
+    n_weeks = window_days // 7 + 1
+    weekly: dict[str, list[int]] = {}
     for it in items:
         d = _parse_item_date(it.get("date") or "")
         if not d:
@@ -583,6 +618,9 @@ def compute_hot_topics(
         kws = it.get("keywords") or []
         if d >= recent_lo:
             recent_c.update(kws)
+            week = min((d - recent_lo).days // 7, n_weeks - 1)
+            for k in kws:
+                weekly.setdefault(k, [0] * n_weeks)[week] += 1
         elif d >= older_lo:
             older_c.update(kws)
 
@@ -601,9 +639,21 @@ def compute_hot_topics(
 
     scored.sort(key=lambda t: (-t[0], -t[2], t[1].lower()))
     return [
-        {"label": label, "count": cnt, "rising": rising}
+        {"label": label, "count": cnt, "rising": rising, "series": weekly.get(label, [0] * n_weeks)}
         for _, label, cnt, rising in scored[:limit]
     ]
+
+
+@app.template_filter("trend_points")
+def trend_points(series, width: int = 132, height: int = 28, pad: int = 3) -> list[tuple[float, float]]:
+    """Weekly counts → SVG (x, y) for every measured week, oldest first; y=0 is the top."""
+    vals = [int(v) for v in (series or [])]
+    if not vals:
+        return []
+    top = max(vals) or 1
+    step = (width - 2 * pad) / max(1, len(vals) - 1)
+    return [(round(pad + i * step, 1), round(height - pad - v / top * (height - 2 * pad), 1))
+            for i, v in enumerate(vals)]
 
 
 # Display labels for category prefixes (dashboard chips, quote of note, By voice).
@@ -612,9 +662,89 @@ SPEAKER_LABELS = (
     ("mishustin", "Mishustin"), ("nabiullina", "Nabiullina"), ("medvedev", "Medvedev"),
 )
 
+COUNTRY_PILLS_FIRST = ("China", "India", "USA", "Belarus", "CSTO", "BRICS", "G20")
+TREND_W, TREND_H = 352, 112
+LEAD_WORDS = 55
+
+
+def _plain(text: str) -> str:
+    """Summary markdown → one line of plain text (links keep their words)."""
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text or "")
+    t = re.sub(r"(\*\*|__|\*|`)", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _excerpt(text: str, words: int = LEAD_WORDS) -> str:
+    """First sentences up to about `words` words; cut mid-sentence only when the first one is longer."""
+    toks = _plain(text).split(" ")
+    if len(toks) <= words:
+        return " ".join(toks).strip()
+    head = " ".join(toks[:words])
+    end = max(head.rfind(". "), head.rfind("! "), head.rfind("? "))
+    if end >= 0 and len(head[:end].split()) >= 30:
+        return head[:end + 1]
+    return head.rstrip(",;:—–-") + "…"
+
+
+def _lead_speaker(fm: dict, body: str, item: dict) -> str:
+    """Full English name from the digest's speaker line, else the short label."""
+    first = re.split(r"[;,]|\s+and\s+", _speaker_line(fm, body))[0].strip()
+    if first and _mostly_latin(first) and len(first.split()) <= 4:
+        return first
+    return next((name for key, name in SPEAKER_LABELS if item["category"].startswith(key)), "") or first
+
+
+def _lead_statement(item: dict | None) -> dict | None:
+    """Front-page dossier for the newest statement, built only from its digest text."""
+    if not item:
+        return None
+    try:
+        fm, body = _parse_fm((DIGESTS_DIR / item["rel"]).read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    themes = parse_themes(body)
+    en, ru = "", ""
+    if themes:
+        t = themes[0]
+        en = t["summary_en"]
+        ru = t["summary_ru"] or next((q["ru"] for q in t["quotes"] if q.get("ru")), "")
+        n_themes = len(themes)
+    else:
+        sections = parse_language_sections(body) or {}
+        en = next((t["summary_en"] for t in sections.get("en", []) if t["summary_en"]), "")
+        ru = next((t["summary"] for t in sections.get("ru", []) if t["summary"]), "")
+        n_themes = len(sections.get("en", []))
+    title_ru = item["title"] if _is_cyrillic(item["title"]) and item["title"] != item["display_title"] else ""
+    return {
+        "id": item["id"],
+        "speaker": _lead_speaker(fm, body, item),
+        "date": item["date"],
+        "format": _FORMAT_LABELS.get(item["format"], ""),
+        "title": item["display_title"] or item["title"],
+        "title_ru": title_ru,
+        "en": _excerpt(en),
+        "ru": _excerpt(ru) if _is_cyrillic(ru) else "",
+        "n_themes": n_themes,
+        "domain": _domain(item.get("official") or item.get("source")),
+        "duration": _duration(item.get("duration")),
+    }
+
+
+def _topic_trend(hot_topics: list[dict], items: list[dict]) -> dict | None:
+    """One 90-day line for the first rising topic, else the most frequent one."""
+    pick = next((h for h in hot_topics if h.get("rising")), hot_topics[0] if hot_topics else None)
+    dates = [d for it in items if (d := _parse_item_date(it.get("date") or ""))]
+    if not pick or not dates:
+        return None
+    end = max(dates)
+    start = end - timedelta(days=90)
+    span = f"{start:%b} to {end:%b %Y}" if start.year == end.year else f"{start:%b %Y} to {end:%b %Y}"
+    return {"label": pick["label"], "rising": bool(pick.get("rising")), "span": span,
+            "points": trend_points(pick.get("series"), TREND_W, TREND_H, 6), "w": TREND_W, "h": TREND_H}
+
 
 def _render_section(kind: str | None, active_tab: str):
-    """kind None = one merged list (videos and articles together)."""
+    """kind None = one merged list (videos and articles together; owner, 2026-11-24)."""
     q = request.args.get("q", "").strip()
     all_items = [i for i in _load_index() if kind is None or i["kind"] == kind]
 
@@ -628,12 +758,19 @@ def _render_section(kind: str | None, active_tab: str):
     all_keywords = [(k, c) for k, c in kw_counter.most_common(20) if c >= 3] or kw_counter.most_common(12)
     all_topics = topic_counter.most_common(12)
     hot_topics = compute_hot_topics(all_items)
+    top_topics = hot_topics[:6]
+    trend = _topic_trend(top_topics, all_items)
+    lead = _lead_statement(all_items[0] if all_items else None)
     recent_digests = all_items[:5]
     # Meeting country chips: only counterparts from digests in this tab
     cp_counter: Counter = Counter(
         i["counterpart"] for i in all_items if i.get("format") == "meeting" and i.get("counterpart")
     )
     meeting_countries = cp_counter.most_common(40)
+    # Readers look for the big partners and blocs first; the rest fill in by frequency.
+    present = [c for c in COUNTRY_PILLS_FIRST if cp_counter.get(c)]
+    country_pills = (present + [c for c, _ in meeting_countries if c not in present])[:len(COUNTRY_PILLS_FIRST)]
+    country_more = sorted(c for c, _ in meeting_countries if c not in country_pills)
 
     # ── Dashboard front-page blocks (whole corpus, independent of search) ──
     # Quote of note: the most recent digest carrying an iconic line.
@@ -672,7 +809,9 @@ def _render_section(kind: str | None, active_tab: str):
             "key": key, "label": label, "count": len(matched),
             "latest_title": matched[0]["display_title"] or matched[0]["title"],
             "latest_id": matched[0]["id"], "ru": matched[0]["list_title"], "date": matched[0]["date"],
+            "duration": _duration(matched[0].get("duration")),
         })
+    speakers.sort(key=lambda s: s["date"], reverse=True)
 
     # Meetings by country: top counterparts, each linking its latest meeting.
     _by_country: dict = {}
@@ -681,7 +820,8 @@ def _render_section(kind: str | None, active_tab: str):
             _by_country.setdefault(i["counterpart"], i)  # first seen = latest (desc order)
     top_meetings = sorted(  # equal counts: the more recent meeting wins the last places
         ({"country": c, "count": cp_counter[c], "id": it["id"], "date": it["date"],
-          "title": it["display_title"] or it["title"], "ru": it["list_title"]}
+          "title": it["display_title"] or it["title"], "ru": it["list_title"],
+          "duration": _duration(it.get("duration")), "domain": _domain(it.get("official") or it.get("source"))}
          for c, it in _by_country.items()),
         key=lambda m: (m["count"], m["date"]), reverse=True,
     )[:12]
@@ -697,18 +837,31 @@ def _render_section(kind: str | None, active_tab: str):
         all_topics=all_topics,
         all_keywords=all_keywords,
         hot_topics=hot_topics,
+        top_topics=top_topics,
+        trend=trend,
+        lead=lead,
         recent_digests=recent_digests,
         meeting_countries=meeting_countries,
+        country_pills=country_pills,
+        country_more=country_more,
         featured_quote=featured_quote,
         speakers=speakers,
         top_meetings=top_meetings,
+        meeting_total=len(_by_country),
+        total_count=len(all_items),
         active_tab=active_tab,
         kw_aliases=aliases_for_js(),
     )
 
 
-# One merged list: Video vs Articles split the same kind of event across two tabs.
-# /youtube/ and /articles/ keep serving it so old links work.
+@app.context_processor
+def _usage_counting() -> dict:
+    """Without a key nothing is counted, sent or mentioned in the footer."""
+    return {"posthog_key": os.environ.get("READOUT_POSTHOG_KEY", "").strip()}
+
+
+# One merged list: Video vs Articles split the same kind of event across two tabs
+# (owner, 2026-11-24). /youtube/ and /articles/ keep serving it so old links work.
 @app.route("/")
 def index():
     return _render_section(None, "all")
@@ -749,6 +902,28 @@ def status():
         "pipeline_running": running,
         "checked": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     })
+
+
+@app.route("/positions/arms-control/")
+def positions_arms_control():
+    # The static freeze never passes ?drafts=1.
+    drafts = request.args.get("drafts") == "1"
+    records, pending = position_history.load_records(drafts)
+    items = _load_index()
+    position_history.attach_digest_ids(records, items)
+    coverage = position_history.coverage_by_year(items)
+    years = [int(c["year"]) for c in coverage] or [2010, datetime.now().year]
+    return render_template(
+        "positions.html",
+        drafts=drafts,
+        pending=pending,
+        dimensions=position_history.build_view(records, (min(years), max(years))),
+        observations=position_history.observations(records),
+        coverage=coverage,
+        chart_w=position_history.CHART_W,
+        pad_l=position_history.PAD_L,
+        category_titles=position_history.CATEGORY_TITLES,
+    )
 
 
 _topic_cache: dict = {"sig": None, "defs": {}, "views": {}}

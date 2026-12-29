@@ -2,7 +2,13 @@ requests
 beautifulsoup4
 yt-dlp
 flask
+Frozen-Flask
 markdown
 bleach
+invisible-playwright @ git+https://github.com/feder-cr/invisible_playwright.git
+camoufox[geoip]
 numpy
 PyYAML>=6.0
+ctranslate2>=4.5
+sentencepiece>=0.2
+huggingface_hub>=0.23

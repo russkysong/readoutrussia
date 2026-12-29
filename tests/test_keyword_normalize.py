@@ -87,6 +87,27 @@ def test_eaeu_and_sanctions_family():
     assert canonicalize("EU sanctions") == "sanctions"
 
 
+def test_load_index_uses_normalize():
+    """Drive the real app index: SVO-tagged digests expose canonical form."""
+    from app import _load_index
+
+    items = _load_index()
+    assert items, "expected digests"
+    # Find any item whose raw path file mentions SVO or special military operation
+    hit = None
+    for it in items:
+        if "special military operation" in it["keywords"] or "SVO" in it["keywords"]:
+            hit = it
+            break
+    # After normalize, raw SVO should not appear; canonical should
+    svo_raw = [it for it in items if "SVO" in it["keywords"] or "SMO" in it["keywords"]]
+    assert not svo_raw, f"raw SVO/SMO still on index: {svo_raw[:3]}"
+    # At least one digest should carry the canonical tag (corpus has many)
+    canon = [it for it in items if "special military operation" in it["keywords"]]
+    assert canon, "expected special military operation on some digests after normalize"
+    assert hit is None or "special military operation" in hit["keywords"]
+
+
 def test_aliases_file_exists():
     assert (ROOT / "keyword_aliases.json").is_file()
     assert (ROOT / "keyword_normalize.py").is_file()

@@ -35,6 +35,17 @@ def test_drop_removes_translation_renumbers_and_keeps_summaries():
     assert qs.digest_quotes(out) == {"en": ["Хорошая цитата."], "ru": ["Хорошая цитата."]}
 
 
+def test_freeze_refuses_unsupported_quotes(monkeypatch, tmp_path):
+    import freeze
+    import pytest
+    root = freeze.Path(freeze.__file__).parent / "digests"
+    monkeypatch.setattr(qs, "check_all", lambda d: [(root / "2020-01-01" / "a.md", True, {"цитата"})])
+    with pytest.raises(SystemExit, match="1 digests have unsupported quotes"):
+        freeze._check_quotes()
+    monkeypatch.setattr(qs, "check_all", lambda d: [(root / "2020-01-01" / "a.md", True, set())])
+    freeze._check_quotes()
+
+
 def _gigaam(text):
     return [SourceText.from_text("gigaam_asr", "x", text)]
 

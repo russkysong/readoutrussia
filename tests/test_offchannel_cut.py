@@ -1,4 +1,4 @@
-"""Off-channel floor and dedup.
+"""RD-2026-10-03-offchannel-briefings — off-channel floor and dedup.
 
 MFA and Kremlin selection stay on their existing path. These checks cover
 the extra-channel gate only.
@@ -61,9 +61,12 @@ def test_official_ids_not_retuned_and_extra_channels_include_spief():
     assert live == [
         "UC5O114-PQNYkurlTg6hekZw un",
         "UCO1Sb-zzUPe4RGOT_3NIJyQ un_ru",
+        # Owner stamp 2026-10-05 — verified yt-dlp on https://www.youtube.com/@SPIEF
         "UCnVaMIzy4YxhWeUAQ2hGiyg spief",
+        # 2026-10-11 Readout channel expansion
         "UCYU2x_Ou168vbWcgH0c8t-g government",
         "UC9uayMAC_wWlEh96vCKq1Jw cbr",
+        # Owner pick 2026-12-13 — Komsomolskaya Pravda (@kpru), verified active via RSS
         "UCSK57JMV0OJL1C7V-YOEVkQ kp",
     ]
     assert "UC2SUGBq0th33ieL6bDwOR8A" not in extra

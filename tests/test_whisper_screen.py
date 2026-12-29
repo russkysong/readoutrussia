@@ -1,4 +1,4 @@
-"""Whisper screen for videos without usable captions."""
+"""Whisper screen for videos without usable captions (2026-12-13)."""
 import random
 import sys
 from pathlib import Path

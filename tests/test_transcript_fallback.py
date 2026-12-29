@@ -1,13 +1,12 @@
-"""Fallback transcripts in analyzer.py: captions, Whisper windows, and the completeness gate.
+"""Fallback transcripts in analyzer.py: captions, GigaAM, and the completeness gate.
 
-No network, ffmpeg or model: subprocess.run and faster_whisper are replaced by fakes.
+No network or model: subprocess.run is replaced by a fake.
 """
 import argparse
 import json
 import random
 import subprocess
 import sys
-import types
 from pathlib import Path
 
 import pytest
@@ -35,28 +34,23 @@ def speech(seconds, words_per_segment=20):
 
 
 class FakeMedia:
-    """Stands in for yt-dlp, ffprobe, ffmpeg and faster-whisper over one recording."""
+    """Stands in for yt-dlp, ffprobe and GigaAM over one recording."""
 
-    def __init__(self, seconds, segments, *, meta_seconds=None, language="ru", ffmpeg_rc=0,
-                 ffmpeg_bytes=2000, vtt=None):
-        self.seconds, self.segments, self.language = seconds, segments, language
+    def __init__(self, seconds, segments, *, meta_seconds=None, gigaam_rc=0, vtt=None):
+        self.seconds, self.segments, self.gigaam_rc = seconds, segments, gigaam_rc
         self.meta_seconds = seconds if meta_seconds is None else meta_seconds
-        self.ffmpeg_rc, self.ffmpeg_bytes = ffmpeg_rc, ffmpeg_bytes
         self.vtt = vtt or {}  # (auto, lang) -> caption file text
-        self.sub_langs, self.windows, self.transcribe_kwargs, self.downloads = [], [], [], 0
+        self.sub_langs, self.decodes, self.downloads = [], 0, 0
 
     def run(self, cmd, **kw):
         out = ""
         if cmd[0] == "ffprobe":
             out = json.dumps({"format": {"duration": str(self.seconds)}})
-        elif cmd[0] == "ffmpeg":
-            if self.ffmpeg_rc:
-                if kw.get("check"):
-                    raise subprocess.CalledProcessError(self.ffmpeg_rc, cmd, stderr=b"Invalid data found")
-                return subprocess.CompletedProcess(cmd, self.ffmpeg_rc, b"", b"Invalid data found")
-            start = cmd[cmd.index("-ss") + 1]
-            self.windows.append((float(start), float(cmd[cmd.index("-t") + 1])))
-            Path(cmd[-1]).write_bytes(start.encode().ljust(self.ffmpeg_bytes))
+        elif "--file" in cmd:
+            self.decodes += 1
+            if self.gigaam_rc:
+                raise subprocess.CalledProcessError(self.gigaam_rc, cmd, stderr="out of memory")
+            Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(self.segments), encoding="utf-8")
         elif "-J" in cmd:
             out = json.dumps({"id": VID, "title": "Интервью", "upload_date": "20261201",
                               "duration": self.meta_seconds})
@@ -73,15 +67,6 @@ class FakeMedia:
             Path(cmd[cmd.index("-o") + 1]).write_bytes(b"audio")
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
-    def transcribe(self, wav, **kw):
-        self.transcribe_kwargs.append(kw)
-        start = float(Path(wav).read_bytes())
-        end = start + a._WINDOW_STEP + a._WINDOW_OVERLAP
-        segs = [types.SimpleNamespace(start=s["start"] - start, end=s["end"] - start, text=" " + s["text"],
-                                      avg_logprob=-0.2, no_speech_prob=0.01, compression_ratio=1.8)
-                for s in self.segments if s["start"] >= start and s["end"] <= end]
-        return iter(segs), types.SimpleNamespace(language=self.language)
-
 
 @pytest.fixture
 def install(tmp_path, monkeypatch):
@@ -89,8 +74,8 @@ def install(tmp_path, monkeypatch):
 
     def _install(fake):
         monkeypatch.setattr(subprocess, "run", fake.run)
-        monkeypatch.setitem(sys.modules, "faster_whisper",
-                            types.SimpleNamespace(WhisperModel=lambda *args, **kw: fake))
+        monkeypatch.setattr(a, "_GIGAAM_PYTHON", Path(sys.executable))
+        monkeypatch.setattr(tv, "SPEECH_SKIPPED", tmp_path / "output" / "speech_skipped.tsv")
         return fake
     return _install
 
@@ -129,7 +114,7 @@ def test_english_captions_never_used(install):
     fake = install(FakeMedia(600, speech(600), vtt={(False, "en"): english, (True, "en"): english}))
     data = a.get_transcript_text_from_youtube(URL)
     assert set(fake.sub_langs) == {"ru-orig", "ru"}
-    assert data["source_tier"] == "whisper_asr" and "transcript_status" not in data
+    assert data["source_tier"] == "gigaam_asr" and "transcript_status" not in data
     assert "English" not in data["text"]
 
 
@@ -146,42 +131,23 @@ def test_fetched_captions_keep_their_label_and_stay_below_official(install, tmp_
     assert [tier for tier, _ in tv.source_candidates(URL)] == ["official_text", "uploaded_captions"]
 
 
-# --- Whisper: windows, timestamps, language -------------------------------------------------
+# --- GigaAM ---------------------------------------------------------------------------------
 
-def test_overlapping_windows_lose_and_repeat_nothing(install):
+def test_gigaam_text_is_stored_and_labelled(install):
     reference = speech(3000)
-    fake = install(FakeMedia(3000, reference))
-    text = a._whisper_transcribe(URL, VID, expected_seconds=3000)
-    assert [start for start, _ in fake.windows] == [0, 1200, 2400]
-    assert all(length == 1260 for _, length in fake.windows)
-    assert text.split() == " ".join(s["text"] for s in reference).split()
-    stored = json.loads(Path(f".cache_whisper/{VID}.segments.json").read_text(encoding="utf-8"))
-    assert [(s["start"], s["end"]) for s in stored] == [(s["start"], s["end"]) for s in reference]
+    fake = install(FakeMedia(3000, reference + [{"start": 3000.0, "end": 3000.0, "text": " "}]))
+    data = a.get_transcript_text_from_youtube(URL)
+    assert data["text"].split() == " ".join(s["text"] for s in reference).split()
+    assert data["source_tier"] == "gigaam_asr" and fake.decodes == 1
     meta = json.loads(Path(f".cache_whisper/{VID}.json").read_text(encoding="utf-8"))
-    assert meta["passed"] and meta["untranscribed_gaps"] == [] and meta["audio_seconds"] == 3000
+    assert meta["passed"] and meta["engine"] == "gigaam" and meta["audio_seconds"] == 3000
 
 
-def test_segment_crossing_the_join_loses_only_repeated_words():
-    merged = [{"start": 1190.0, "end": 1210.0, "text": "Мы готовы"},
-              {"start": 1210.0, "end": 1228.0, "text": "к честному диалогу, на равной"}]
-    a._merge_window(merged, [{"start": 1215.0, "end": 1240.0, "text": "диалогу на равной основе."},
-                             {"start": 1240.0, "end": 1250.0, "text": "Спасибо."}], 1200, 1260)
-    assert " ".join(s["text"] for s in merged) == "Мы готовы к честному диалогу, на равной основе. Спасибо."
-    # decodes that disagree: kept twice rather than lost
-    assert a._drop_repeated_prefix("на равной", "совсем другие слова") == "совсем другие слова"
-
-
-def test_tail_kept_when_next_window_is_silent_there():
-    merged = [{"start": 1235.0, "end": 1260.0, "text": "Последние слова."}]
-    a._merge_window(merged, [], 1200, 1260)
-    a._merge_window(merged, [{"start": 1300.0, "end": 1310.0, "text": "Дальше."}], 1200, 1260)
-    assert [s["text"] for s in merged] == ["Последние слова.", "Дальше."]
-
-
-def test_language_is_detected_not_forced(install):
-    fake = install(FakeMedia(600, speech(600)))
-    a._whisper_transcribe(URL, VID)
-    assert fake.transcribe_kwargs[0]["language"] is None and fake.transcribe_kwargs[0]["multilingual"]
+def test_older_transcripts_keep_the_whisper_label(tmp_path):
+    text = tmp_path / f"{VID}.txt"
+    assert tv.speech_tier(text) == "whisper_asr"
+    text.with_suffix(".json").write_text(json.dumps({"model": "mlx-community/whisper-large-v3-turbo"}))
+    assert tv.speech_tier(text) == "whisper_asr"
 
 
 def test_cyrillic_limit_depends_on_detected_languages():
@@ -192,23 +158,25 @@ def test_cyrillic_limit_depends_on_detected_languages():
     assert not any("Cyrillic" in f for f in a._screen_whisper(mixed, None, 600, ["en", "ru"])["failures"])
 
 
-# --- Whisper: failures are never cached as transcripts --------------------------------------
+# --- failures are never cached as transcripts -----------------------------------------------
 
 def assert_not_cached():
     assert not Path(f".cache_whisper/{VID}.txt").exists()
 
 
-def test_ffmpeg_failure_is_raised(install):
-    install(FakeMedia(600, speech(600), ffmpeg_rc=183))
-    with pytest.raises(RuntimeError, match=r"ffmpeg failed \(rc=183\).*Invalid data found"):
+def test_gigaam_failure_is_raised(install):
+    install(FakeMedia(600, speech(600), gigaam_rc=1))
+    with pytest.raises(RuntimeError, match=r"GigaAM failed \(rc=1\).*out of memory"):
         a._whisper_transcribe(URL, VID)
     assert_not_cached()
 
 
-def test_ffmpeg_empty_output_is_raised(install):
-    install(FakeMedia(600, speech(600), ffmpeg_bytes=78))
-    with pytest.raises(RuntimeError, match="wrote no audio"):
+def test_missing_gigaam_is_raised_without_another_model(install, monkeypatch, tmp_path):
+    fake = install(FakeMedia(600, speech(600)))
+    monkeypatch.setattr(a, "_GIGAAM_PYTHON", tmp_path / "missing")
+    with pytest.raises(RuntimeError, match="not set up"):
         a._whisper_transcribe(URL, VID)
+    assert fake.decodes == 0
     assert_not_cached()
 
 
@@ -216,7 +184,7 @@ def test_incomplete_download_is_raised_before_decoding(install):
     fake = install(FakeMedia(600, speech(600), meta_seconds=3600))
     with pytest.raises(RuntimeError, match="incomplete: 600s of 3600s"):
         a.get_transcript_text_from_youtube(URL)
-    assert fake.windows == []
+    assert fake.decodes == 0
     assert_not_cached()
 
 
@@ -234,6 +202,8 @@ def test_bad_output_goes_to_review_not_cache(install, segments, reason):
     assert_not_cached()
     held = json.loads(Path(f"output/whisper_review/{VID}.json").read_text(encoding="utf-8"))
     assert held["passed"] is False and held["failures"]
+    listed = tv.SPEECH_SKIPPED.read_text(encoding="utf-8").splitlines()
+    assert len(listed) == 1 and VID in listed[0]
     # not decoded again, and still not returned as a transcript
     with pytest.raises(RuntimeError, match="failed the screen earlier"):
         a._whisper_transcribe(URL, VID, expected_seconds=3600)

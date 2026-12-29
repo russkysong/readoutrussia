@@ -128,6 +128,7 @@ def test_topic_routes_render(monkeypatch):
     # Readers see "summary"; "digest" stays in URLs, ids and class names only.
     for text in (hub_html, html):
         assert not re.search(r">[^<]*\bdigests?\b", text, re.I)
-    # Year bars filter the list; an empty year cannot be picked.
-    assert 'data-year="2024"' in html and 'class="tp-cov-col" data-year="2025" aria-pressed="false" disabled' in html
+    # Year points filter the list; a year with nothing is neither plotted nor offered.
+    assert 'class="tp-cov-col" data-year="2024" aria-pressed="false"' in html and 'class="tp-pt" data-year="2026"' in html
+    assert 'data-year="2025"' not in html
     assert client.get("/topics/nope/").status_code == 404
